@@ -67,7 +67,7 @@ DESIGN_FORBIDDEN_KEYS = {
     "workspace_dir",
 }
 REQUIRED_ENV_PATTERNS = {
-    "no-prefix baseline": r"(?m)^PREFIX_CACHE_MODE=['\"]?disabled['\"]?$",
+    "prefix cache mode": r"""(?m)^PREFIX_CACHE_MODE=(['"]?)(enabled|disabled)\1$""",
     "official reference": r"(?m)^OFFICIAL_REFERENCE_URL=(['\"])[^'\"]+\1$",
     "official version": r"(?m)^OFFICIAL_REFERENCE_VERSION=(['\"])[^'\"]+\1$",
     "official access date": r"(?m)^OFFICIAL_REFERENCE_ACCESSED=(['\"])[^'\"]+\1$",
@@ -183,6 +183,11 @@ def walk_keys(value: object):
             yield from walk_keys(child)
 
 
+def configured_prefix_mode(env: str) -> str | None:
+    match = re.search(REQUIRED_ENV_PATTERNS["prefix cache mode"], env)
+    return match.group(2) if match else None
+
+
 def validate_design(path: Path, env: str, errors: list[str]) -> None:
     try:
         with path.open("rb") as stream:
@@ -268,10 +273,10 @@ def validate_design(path: Path, env: str, errors: list[str]) -> None:
         match = re.search(rf"(?m)^{env_key}=([0-9]+)$", env)
         if match and isinstance(design_value, int) and int(match.group(1)) != design_value:
             errors.append(f"experiment.toml differs from experiment.env for {env_key}")
-    prefix_mode = re.search(r"(?m)^PREFIX_CACHE_MODE=(['\"]?)(enabled|disabled)\1$", env)
+    prefix_mode = configured_prefix_mode(env)
     if prefix_mode and isinstance(cache.get("prefix_cache_enabled"), bool):
         expected = "enabled" if cache["prefix_cache_enabled"] else "disabled"
-        if prefix_mode.group(2) != expected:
+        if prefix_mode != expected:
             errors.append("experiment.toml differs from experiment.env for prefix cache")
 
 
@@ -305,9 +310,11 @@ def validate_deployment(project: Path, *, remote_layout=False) -> list[str]:
         except (OSError, tomllib.TOMLDecodeError) as exc:
             errors.append(f"invalid environment.toml: {exc}")
     env_path = project / "experiment.env"
+    mode = None
     if env_path.is_file():
         env = env_path.read_text(encoding="utf-8")
-        for label in ("no-prefix baseline", "selected SSH targets", "service command", "service arguments",
+        mode = configured_prefix_mode(env)
+        for label in ("prefix cache mode", "selected SSH targets", "service command", "service arguments",
                       "server container arguments", "client container arguments"):
             if not re.search(REQUIRED_ENV_PATTERNS[label], env):
                 errors.append(f"experiment.env missing {label}")
@@ -317,14 +324,15 @@ def validate_deployment(project: Path, *, remote_layout=False) -> list[str]:
                 errors.append("unresolved deployment command/path placeholder")
         default_disabled = bool(re.search(r"(?m)^PREFIX_CACHE_DEFAULT_DISABLED=['\"]?1['\"]?$", env))
         disable_args = bool(re.search(r"(?ms)^PREFIX_CACHE_DISABLE_ARGS=\(\s*[^)\s][^)]*\)", env))
-        if not default_disabled and not disable_args:
+        if mode == "disabled" and not default_disabled and not disable_args:
             errors.append("no-prefix startup lacks disable arguments or disabled framework default")
     design = project / "experiment.toml"
     if design.is_file():
         try:
             data = tomllib.loads(design.read_text(encoding="utf-8"))
-            if data.get("cache", {}).get("prefix_cache_enabled") is True:
-                errors.append("deployment design conflicts with disabled prefix cache")
+            configured = data.get("cache", {}).get("prefix_cache_enabled")
+            if mode and isinstance(configured, bool) and configured != (mode == "enabled"):
+                errors.append(f"deployment design conflicts with {mode} prefix cache")
         except (OSError, tomllib.TOMLDecodeError) as exc:
             errors.append(f"invalid experiment.toml: {exc}")
     return errors
@@ -419,8 +427,8 @@ def main() -> int:
         default_disabled = bool(re.search(r"(?m)^PREFIX_CACHE_DEFAULT_DISABLED=['\"]?1['\"]?$", env))
         disable_args = bool(re.search(r"(?ms)^PREFIX_CACHE_DISABLE_ARGS=\(\s*[^)\s][^)]*\)", env))
         evidence = bool(re.search(r"(?m)^PREFIX_CACHE_EVIDENCE=(['\"])[^'\"]+\1$", env))
-        if not evidence or (not default_disabled and not disable_args):
-            errors.append("no-prefix baseline lacks verified disable args/default evidence")
+        if not evidence or (configured_prefix_mode(env) == "disabled" and not default_disabled and not disable_args):
+            errors.append("prefix cache setting lacks verified arguments/default evidence")
         design_path = project / "experiment.toml"
         if design_path.is_file():
             validate_design(design_path, env, errors)

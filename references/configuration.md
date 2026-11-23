@@ -144,7 +144,7 @@ address = "gpu-node-02"
 - 远端目标：`AVAILABLE_SSH_TARGETS` 来自候选机器；`SSH_TARGETS`、`OFFICIAL_NODE_COUNT`、`HOST_DEVICE_COUNTS`、`DEVICE_COUNT` 和各并行参数由官方教程与实际分配共同填写。
 - 容器：`CONTAINER_CLI`、镜像、容器名、server/client 参数数组。
 - 服务：`SERVICE_CMD` 和 `SERVICE_ARGS`。所有教程中显式出现的服务参数都放在这里。
-- prefix cache：`PREFIX_CACHE_MODE` 与 `PREFIX_CACHE_DISABLE_ARGS`。首轮为 `disabled`。
+- prefix cache：`PREFIX_CACHE_MODE` 与 `PREFIX_CACHE_DISABLE_ARGS`。首轮记录官方命令或框架默认的实际状态。
 - benchmark：输入/输出长度、并发列表、每并发请求倍数、数据集、命令和动态 flag 名。
 - profiling：TP 数、采集前缀、活动类型、hook 开关以及框架官方 profiling 参数。
 - time配置：PROFILE_PROTOCOL='time'、PROFILE_PRERUN_COMPLETED_MULTIPLIER=4、PROFILE_POSTRUN_COMPLETED_MULTIPLIER=1、PROFILE_PRERUN_SECONDS=0、PROFILE_CAPTURE_SECONDS=15、PROFILE_MAX_REQUESTS；默认不加载Hook。验收实际控制区间、请求成功数、每rank的GPU活动与阶段覆盖；不强制P4/D128。历史steps字段只在显式旧协议中生效。

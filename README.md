@@ -16,7 +16,7 @@
 </p>
 <p align="center">
   <a href="#快速开始">快速开始</a> · <a href="#实验流程">实验流程</a> ·
-  <a href="#框架与硬件">框架与硬件</a> · <a href="#示例与产物">示例与产物</a>
+  <a href="#项目结构">项目结构</a> · <a href="#框架与硬件">框架与硬件</a> · <a href="#示例与产物">示例与产物</a>
 </p>
 
 BenchToTune 把硬件、模型、框架和部署方式相同的一组测量放在一个实验目录。多种卡型可以同时开工：每种卡型由一组 agent 负责设计、执行和分析，协调者汇总结果。你可以走完整流程，也可以只部署服务、只跑压测，或直接分析已有 trace。
@@ -41,13 +41,27 @@ Skill 会询问缺少的卡型、框架或部署方式，按需在当前工作�
 
 | 阶段 | Agent 做什么 | 你能看到什么 |
 |---|---|---|
-| 部署 | 匹配模型和框架版本，检查资源，启动单服务或 Prefill–Decode 分离服务 | 启动命令、真实生成结果、运行组件及可验证的上游优化 |
-| 压测 | 固定输入/输出长度，按并发分档测量；首轮关闭 prefix cache | 每档请求成功数、token 吞吐、首 token 延迟和逐 token 延迟 |
+| 部署 | 按目标版本的官方教程和配置启动服务 | 基线配置、启动命令和真实生成结果 |
+| 压测 | 固定输入/输出长度，按并发分档测量，沿用首次部署配置 | 每档请求成功数、token 吞吐、首 token 延迟和逐 token 延迟 |
 | 采集 | 在持续负载中采集 PyTorch trace；支持的 NVIDIA 环境可采 Nsight Systems | 按 rank 验收的时间线；PD 部署分别保留 prefill、decode 两个角色的结果 |
 | 分析 | 检查热点 kernel、计算与通信重叠、融合机会，再沿时间线核对谁在等待 | 可定位到具体窗口的瓶颈证据，以及值得验证的候选 |
-| 优化 | 按目标和预算调整配置、框架或算子，先验正确性，再关闭 profiler 用原负载复测 | 基线与候选逐档对照，说明收益、代价和适用条件 |
+| 优化 | 有可比基线后，检索官方和社区优化，验证候选正确性，再用原负载复测 | 基线与候选逐档对照，说明收益、代价和适用条件 |
 
 [压测协议](benchmark/SKILL.md) · [采集协议](profiling/SKILL.md) · [离线 trace 分析](profiling/torch-triage/README.md) · [联合调优](references/autotuning.md) · [多 Agent 分工](multi-agent/README.md)
+
+## 项目结构
+
+| 位置 | 用途 |
+|---|---|
+| [SKILL.md](SKILL.md) | 主入口，按任务选择流程。 |
+| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) · [agents/](agents/) | 不同 agent 的工作区入口和 Codex 的 skill 元数据。 |
+| [platforms/](platforms/) | 各硬件平台的官方资料与实测经验。 |
+| [benchmark/](benchmark/) · [profiling/](profiling/) | 服务压测、性能采集与 trace 分析。 |
+| [references/](references/) | 部署、调优、上游实现检索与报告规范。 |
+| [multi-agent/](multi-agent/) | 多环境并行实验的角色与分工。 |
+| [scripts/](scripts/) | 工程生成、校验和结果比较；含实验模板与测试。 |
+| [example/](example/) · [assets/](assets/) | 实验示例与报告；项目 Logo 和图标。 |
+| [servers.toml](servers.toml) · [environment.toml](environment.toml) | 工作区主机清单与单个实验的环境配置模板。 |
 
 ## 框架与硬件
 

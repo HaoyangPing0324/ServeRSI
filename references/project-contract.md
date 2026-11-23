@@ -147,8 +147,8 @@ time结果为profiling_results/{profiler,nsys}/C<C>/capture/{single或prefill、
 - `experiment.toml` 必须存在并作为用户设计参数真源；只包含有调优意义的设计项，不含 IP、端口、SSH、容器名、路径、设备编号或进程信息。`experiment.env` 必须由设计表、精确官方命令和必要运行适配生成，本次启动需用的SERVICE_CMD、SERVICE_ARGS和容器参数已填充；benchmark/采集字段只在对应阶段使用前填充。两者当前生效的重叠字段一致。
 - 正式设计表按当前阶段记录显式配置和已知生效值；首次不穷举内部默认参数，未覆盖项沿用框架解析。按configuration.md随运行日志或调优需求补齐，不为完整填表延迟启动。
 - Profiler/Nsys默认只采一个中间time窗口：预热2后持续最多C个在途，完成4×C正式请求后采capture_seconds（默认15秒），停止采集后继续完成至少C请求再结束负载；不固定N=5C，不采initial/after-prerun。可选最短预运行时间默认0秒。P/D步数仅事后统计，max_requests触顶即失败；single保留混合trace，PD并发控制P/D端点，默认不采Router GPU。
-- 首轮配置明确为无 prefix cache；禁用参数或“默认即关闭”的证据已记录。
-- 即使官方配置启用了 prefix cache，首轮也只覆盖这一项；官方原始命令与差异证据保存在工程，正式报告给完整实际命令，用必要代码注释标出该偏差，不堆来源核验流水。
+- 首轮 prefix cache 与官方命令或框架默认值一致，记录生效证据。
+- 正式报告给出完整实际命令，注明必要的环境适配。
 - 唯一正式报告`<title>.md`按[delivery-report.md](delivery-report.md)组织，按启动服务/Baseline压测/Profiling/已开展优化轮次分章；未开展轮次不造章，不能按偶然操作时间排序。
 - 正式报告包含完整实际命令与自定义源码，不以其他工程文件或未定义脚本补齐；文件完整内容与调用分开，源码等价/补丁摘要/结果表须核对。只写必要说明、结果和简短分析；详细ANALYSIS、轮次计划/报告与重要失败LOG仍单独维护，不能一并删除。
 - 文件路径和容器挂载相互一致；server/client 容器都能读取 `/experiment.env`。

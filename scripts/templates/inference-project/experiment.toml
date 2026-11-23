@@ -29,7 +29,7 @@ pipeline_parallel    = 0                  # PP 初始化占位；正式生成时
 total_devices        = 0                  # 由拓扑和并行设计核对的总卡数
 
 [cache]
-prefix_cache_enabled  = false  # 是否启用前缀缓存；首轮压测关闭
+# prefix_cache_enabled = true / false  # 按官方配置填写布尔值
 chunked_prefill_size  = 0      # 分块 prefill 的 token 预算
 swa_full_tokens_ratio = 0.0    # SWA 与 full-attention token 池容量比例
 

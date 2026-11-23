@@ -43,6 +43,13 @@ class DeploymentStageTests(unittest.TestCase):
         self.assertIn('experiment.env missing server container arguments', errors)
         self.assertIn('no-prefix startup lacks disable arguments or disabled framework default', errors)
 
+    def test_official_prefix_enabled_baseline(self):
+        env = self.project / 'experiment.env'
+        env.write_text(env.read_text().replace('MODE=disabled', 'MODE=enabled')
+                       .replace('DEFAULT_DISABLED=1', 'DEFAULT_DISABLED=0'))
+        (self.project / 'experiment.toml').write_text('[cache]\nprefix_cache_enabled=true\n')
+        self.assertEqual(validator.validate_deployment(self.project), [])
+
     def test_rejects_design_runtime_prefix_conflict(self):
         (self.project / 'experiment.toml').write_text('[cache]\nprefix_cache_enabled=true\n')
         self.assertIn('deployment design conflicts with disabled prefix cache', validator.validate_deployment(self.project))
