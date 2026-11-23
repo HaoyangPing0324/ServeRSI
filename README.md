@@ -28,26 +28,13 @@ git clone https://github.com/HaoyangPing0324/BenchToTune.git
 cd BenchToTune
 ```
 
-用 Codex 或 Claude Code 打开仓库，给出**卡型、模型、框架、部署方式**和想测的问题。其他 coding agent 可直接读取 [SKILL.md](SKILL.md)。
+用 Codex 或 Claude Code 打开仓库，直接说：
 
-> 在 H20 上用 SGLang 单服务部署 Qwen3-30B-A3B。先验证一次真实问答，再用输入 1024、输出 512 tokens，分别测并发 1、4、8。哪一档的逐 token 延迟开始明显上升？
+> 帮我部署 Qwen3-8B，再跑个压测。
 
-Agent 会生成 `environment.toml`。填好 SSH 目标、远端工作目录和模型路径，再告诉它“配置已就绪”。真实部署需要兼容的容器镜像和可用设备；跨卡型并行还需要客户端支持相应数量的子 agent。多台候选机器可复用一份[主机清单](servers.toml)。
-
-<details>
-<summary>没有 GPU？先在本地创建一份实验配置</summary>
-
-在仓库根目录用 Python 3.11+ 执行：
-
-```bash
-python3 scripts/create_inference_project.py --init --workspace workspace \
-  --hardware gpu --hardware-type "Example GPU" --model qwen3-8b \
-  --framework sglang --deployment single
-```
-
-生成文件位于 `workspace/gpu/qwen3-8b/sglang/single/environment.toml`。这一步无需连接服务器。
-
-</details>
+1. **回答几个问题。** Skill 会确认卡型、模型、推理框架和部署方式，只问还缺的信息。
+2. **按提示填配置。** 首次使用时，skill 会按需创建主机清单 `servers.toml`，为实验创建并预填 `environment.toml`，给出文件链接，指出还需填写的 SSH 目标、远端目录或模型路径。
+3. **回复「已填好」。** Skill 校验配置后，按你的需求继续部署和压测。
 
 ## 实验流程
 
@@ -63,12 +50,7 @@ python3 scripts/create_inference_project.py --init --workspace workspace \
 
 ## 框架与硬件
 
-服务框架以 **SGLang、vLLM** 为主。平台入口按设备和软件栈整理；具体模型、精度和拓扑支持取决于目标版本。下表表示资料覆盖范围，实测配置见实验报告。
-
-| 平台 | 部署资料 |
-|---|---|
-| GPU / NPU | [NVIDIA CUDA](platforms/nvidia/sources.md) · [Ascend NPU](platforms/ascend/sources.md) · [AMD ROCm](platforms/amd/sources.md) · [Moore Threads MUSA](platforms/moore/sources.md) · [Intel XPU](platforms/intel/sources.md) |
-| 其他后端 | [Google TPU](platforms/tpu/sources.md) · [Apple Metal](platforms/apple/sources.md) · [CPU](platforms/cpu/sources.md) |
+主要推理框架为 **SGLang、vLLM**。[平台指南](platforms/README.md)收录了 NVIDIA、Ascend、AMD、Moore Threads、Intel XPU、Google TPU、Apple Metal 和 CPU 的部署资料。
 
 ## 示例与产物
 
