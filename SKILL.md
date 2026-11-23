@@ -75,7 +75,7 @@ metadata:
 8. 只有在分析 `.nsys-rep` 或核对 Nsys CLI 时，才加载[Nsys 分析规则](profiling/nsight-systems/SKILL.md)；严格执行它的 bootstrap 和证据规则。
 9. 撰写或更新 `ANALYSIS.md` 时读取 [references/analysis-report.md](references/analysis-report.md)：解释图和实际thread/stream，按现象、分析、结论制表，最后总结瓶颈与按优先级排列的优化验证建议。
 10. 用户要求修改/替换框架源码、算子或两者组合时，读取 [references/source-overrides.md](references/source-overrides.md)，使用单服务/PD模板的`server/source_overrides/`隔离机制；不修改共享镜像，不把单项通过推导为组合通过。
-11. 用户要求自动调优/按分析优化配置、框架或算子时，读取 [references/autotuning.md](references/autotuning.md)：分析建议→一个配置/框架/算子联合候选→正确性/chat→关闭采集的benchmark基线对比。先确认目标、范围、预算及基线；不默认分三轮压测或无限迭代。
+11. 用户要求自动调优/按分析优化配置、框架或算子时，读取 [references/autotuning.md](references/autotuning.md)：瓶颈证据→检索现成算子、通信、框架和配置优化→一个联合候选→正确性/chat→关闭采集的benchmark基线对比。先确认目标、范围、预算及基线；不默认分三轮压测或无限迭代。
 
 远端优化实验与分析按轮次集中在tuning/<study-id>/，保留baseline及各candidate的配置、源码、验证和压测结果；本地只回收可编辑参数、实际改动source/framework与source/operators、修改说明及必要报告/已要求的采集分析，不复制完整工作归档。正常结束不自动恢复基线，不把恢复操作混入性能目标选项；保留基线文件用于比较不代表重启基线服务。
 
