@@ -16,10 +16,10 @@
 </p>
 <p align="center">
   <a href="#快速开始">快速开始</a> · <a href="#实验流程">实验流程</a> ·
-  <a href="#项目结构">项目结构</a> · <a href="#框架与硬件">框架与硬件</a>
+  <a href="#多任务调度">多任务调度</a> · <a href="#项目结构">项目结构</a> · <a href="#框架与硬件">框架与硬件</a>
 </p>
 
-BenchToTune 把硬件、模型、框架和部署方式相同的一组测量放在一个实验目录。多种卡型可以同时开工：每种卡型由一组 agent 负责设计、执行和分析，协调者汇总结果。你可以走完整流程，也可以只部署服务、只跑压测，或直接分析已有 trace。
+BenchToTune 把硬件、模型、框架和部署方式相同的一组测量放在一个实验目录。多种卡型可以同时开工。你可以走完整流程，也可以只部署服务、只跑压测，或直接分析已有 trace。
 
 ## 快速开始
 
@@ -47,7 +47,15 @@ Skill 会询问缺少的卡型、框架或部署方式，按需在当前工作�
 | 分析 | 检查热点 kernel、计算与通信重叠、融合机会，再沿时间线核对谁在等待 | 可定位到具体窗口的瓶颈证据，以及值得验证的候选 |
 | 优化 | 有可比基线后，检索官方和社区优化，验证候选正确性，再用原负载复测 | 基线与候选逐档对照，说明收益、代价和适用条件 |
 
-[压测协议](benchmark/SKILL.md) · [采集协议](profiling/SKILL.md) · [离线 trace 分析](profiling/torch-triage/README.md) · [联合调优](references/autotuning.md) · [多 Agent 分工](multi-agent/README.md)
+[压测协议](benchmark/SKILL.md) · [采集协议](profiling/SKILL.md) · [离线 trace 分析](profiling/torch-triage/README.md) · [联合调优](references/autotuning.md)
+
+## 多任务调度
+
+主协调者（coordinator）按精确卡型分派实验，再汇总各组结果。图中 A、B、C 是任务，α、β 是卡型。A 和 B 共用 α 的 scheduler，即使模型不同或分布在多台同型号机器上。每个 scheduler 管理设计（design）、执行（execute）、分析（analyze）三个角色及各自的队列。
+
+![任务 A 和 B 汇入卡型 α，C 汇入卡型 β；下方时间线展示设计、压测和结果分析如何交错执行](assets/multi-agent-scheduling.png)
+
+沿时间线看：T2 时，execute 压测 A，design 同时为 B 准备隔离配置。到 T3，A 的结果已验收，analyze 可以按授权分析 A；若 B 的配置就绪且资源已预留，execute 就可以开始压测 B。各阶段可按任务需要单独执行。[角色分工](multi-agent/README.md) · [调度规则](multi-agent/task-pipeline.md)
 
 ## 项目结构
 
