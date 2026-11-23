@@ -78,6 +78,15 @@ record_run() { printf 'REC'; printf ' %s' "$@"; printf '\\n'; }
                         self.assertEqual(row[row.index(flag) + 1], full[concurrency][full[concurrency].index(flag) + 1])
                     self.assertEqual(int(row[row.index("--requests") + 1]), 5 * concurrency)
 
+    def test_first_benchmark_rejects_enabled_prefix_cache(self):
+        for project in PROJECTS:
+            script = self.root / "entry.sh"
+            script.write_text((project / "benchmark_test.sh").read_text().replace(
+                'source "$ROOT/experiment.env"', "PREFIX_CACHE_MODE=enabled"))
+            result = subprocess.run([self.bash, str(script)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("PREFIX_CACHE_MODE=disabled", result.stderr)
+
     def test_invalid_mode_rejected_before_container_access(self):
         for project in PROJECTS:
             text = (project / "benchmark_test.sh").read_text(encoding="utf-8")

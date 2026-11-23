@@ -11,6 +11,10 @@ BENCHMARK_MODE=${1:-full}
   exit 2
 }
 
+[[ "$BENCHMARK_MODE" != full || "$PREFIX_CACHE_MODE" == disabled ]] || {
+  echo "The first benchmark must use PREFIX_CACHE_MODE=disabled." >&2
+  exit 2
+}
 "${CONTAINER_CLI[@]}" inspect "$CLIENT_CONTAINER_NAME" >/dev/null 2>&1 || {
   echo "Client container does not exist: $CLIENT_CONTAINER_NAME" >&2
   exit 1

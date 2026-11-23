@@ -67,7 +67,7 @@ metadata:
 
 1. 按“首次启动”规则确认实验身份，创建或校验每个四级实验目录内独立的 `environment.toml`。
 2. 需要了解字段、两层配置或变量数组时，读取 [references/configuration.md](references/configuration.md)。
-3. 配置完整且准备创建、部署、压测或 profiling 时，读取 [references/workflow.md](references/workflow.md)。首次部署按目标版本官方教程和配置建立基线；优化检索仅在进入调优阶段且已有可比基线后进行。
+3. 配置完整且准备创建、部署、压测或 profiling 时，读取 [references/workflow.md](references/workflow.md)。首次部署按目标版本官方教程建立关闭 prefix cache 的基线；优化检索仅在进入调优阶段且已有可比基线后进行。
 4. 执行远端资源核查、端口定位、容器停止或删除前，读取 [references/operations/common-operations.md](references/operations/common-operations.md)，按已验证的最小操作路径执行。
 5. 生成或验收目录时，读取 [references/project-contract.md](references/project-contract.md)。
 6. 准备或运行 benchmark 时，加载[压测规则](benchmark/SKILL.md)。
@@ -101,7 +101,7 @@ metadata:
 - 冻结教程版本：记录 URL、页面或仓库版本、commit/tag（如有）和访问日期。教程未覆盖的参数保持框架默认值，不自行补“优化参数”。
 - 有精确教程时从中单独提取并记录拓扑：节点数、prefill/decode等角色、各角色/节点设备数及TP/DP/EP/PP。不得把候选主机数量或可见卡数当成教程要求。无完全匹配教程时按迁移规则报告来源、差异、显存预算和候选拓扑；候选在已授权设备范围直接试跑，不因缺少精确教程重复请求批准。
 - 从官方命令逐项提取镜像、容器参数、服务命令和服务参数到 `experiment.env`。参数顺序尽量与教程一致，便于核对。
-- 首次部署保留官方教程的所有性能设置，包括 prefix cache；教程未指定的参数沿用目标版本默认值。记录生效配置及来源。必要的环境适配单列；缺少匹配教程时，迁移配置标为迁移基线。
+- 首次测试以官方配置为基线，唯一预设差异是关闭 prefix cache。官方显式开启时移除启用参数，按目标版本核实禁用方式；默认已关闭时保留默认。其余性能设置沿用官方教程和框架默认值。记录生效配置及来源。必要的环境适配单列；缺少匹配教程时，迁移配置标为迁移基线。
 - 路径、端口、挂载、运行时和设备选择的必要适配必须写入 正式报告，说明“官方值 → 本地值 → 原因”。除此之外，不擅自修改官方参数。
 - 将服务探活与问答验证分开：`/health`、模型列表等只证明服务端点在线，不能替代 `chat_test.sh` 的真实生成请求。`chat_test.sh` 优先复用精确检查点官方示例的接口、输入格式、提示词和采样参数；官方未给出时，沿用对应 example 的请求形式和提示词，只替换模型名、地址等本地必要值。不得为了方便断言而自行改成“只回复某个固定字符串”之类的新提示词。
 - 请求接口必须与模型输入格式匹配。缺少 chat template 的检查点不能把聊天指令直接作为原始 `/v1/completions` 文本并据此判断问答正确；应使用检查点官方 encoding/模板方案，或精确官方文档提供的 completion 示例。成功标准至少包含 HTTP 成功、返回模型正确、生成内容非空且格式符合对应官方示例；不要把随机续写仅凭 HTTP 200 记为 chat test 成功。

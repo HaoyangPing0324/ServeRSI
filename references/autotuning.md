@@ -27,7 +27,7 @@ PyTorch Profiler和Nsys分析均须在ANALYSIS.md给出可执行候选，而非�
 
 SGLang配置建议同时依据[官方Hyperparameter Tuning](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning)、对应安装版本CLI/源码和本次分析。记录访问时间、版本及适用前提；网页参数在旧版本可能改名或不存在，不能照抄。
 
-重点按证据评估请求供给、实际batch、KV预算、调度保守度、chunked prefill、max-running-requests、CUDA Graph覆盖、TP/DP及合法后端。指南的离线吞吐建议不自动适用于在线延迟目标；不盲目增大队列或并发。精确检查点的权重格式与必需后端仍优先，不能因通用建议改坏模型兼容性。首轮保留官方 prefix cache 配置，任何cache/量化/并行等候选变更须在计划中明确，不能隐藏。
+重点按证据评估请求供给、实际batch、KV预算、调度保守度、chunked prefill、max-running-requests、CUDA Graph覆盖、TP/DP及合法后端。指南的离线吞吐建议不自动适用于在线延迟目标；不盲目增大队列或并发。精确检查点的权重格式与必需后端仍优先，不能因通用建议改坏模型兼容性。首轮基线关闭 prefix cache，任何cache/量化/并行等候选变更须在计划中明确，不能隐藏。
 
 调优前形成AUTOTUNING_PLAN.md，确认：主目标与延迟/错误/精度约束、目标角色与允许改动范围、基线、一次候选预算及失败处理。缺少会影响执行的选择时询问用户。计划获得授权后，AI在范围内修改代码、构建并执行，不逐行要求批准；新依赖/新设备/超范围改动仍须询问。不擅自增加迭代轮数或不断重启找最优值。正常结束不自动恢复基线，也不把恢复基线捆绑进性能目标选项；记录当前实际运行版本。失败需恢复服务时先报告，按已有明确故障处理授权执行或询问用户。
 
