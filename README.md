@@ -23,18 +23,19 @@ BenchToTune 把硬件、模型、框架和部署方式相同的一组测量放�
 
 ## 快速开始
 
-```bash
-git clone https://github.com/HaoyangPing0324/BenchToTune.git
-cd BenchToTune
+**1. 安装一次。** 把下面这句话发给 Codex：
+
+```text
+$skill-installer 请把 https://github.com/HaoyangPing0324/BenchToTune 仓库根目录的 skill 安装为用户级 skill，名称为 bench-to-tune。
 ```
 
-用 Codex 或 Claude Code 打开仓库，直接说：
+**2. 在自己的工作区使用。** 用 Codex 打开你要存放实验的工作区，发一条消息：
 
-> 帮我部署 Qwen3-8B，再跑个压测。
+```text
+$bench-to-tune 帮我部署 Qwen3-8B，再跑个压测。
+```
 
-1. **回答几个问题。** Skill 会确认卡型、模型、推理框架和部署方式，只问还缺的信息。
-2. **按提示填配置。** 首次使用时，skill 会按需创建主机清单 `servers.toml`，为实验创建并预填 `environment.toml`，给出文件链接，指出还需填写的 SSH 目标、远端目录或模型路径。
-3. **回复「已填好」。** Skill 校验配置后，按你的需求继续部署和压测。
+Skill 会询问缺少的卡型、框架或部署方式，按需在当前工作区创建主机清单 `servers.toml`，并在实验子目录创建、预填 `environment.toml`。点开它给出的文件链接补全配置，回复「已填好」，即可继续部署和压测。
 
 ## 实验流程
 
