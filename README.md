@@ -41,7 +41,7 @@ Skill 会询问缺少的卡型、框架或部署方式，按需在当前工作�
 
 | 阶段 | Agent 做什么 | 你能看到什么 |
 |---|---|---|
-| 部署 | 匹配模型和框架版本，检查资源，启动单服务或 Prefill–Decode 分离服务 | 实际启动命令、健康检查和一次真实生成结果 |
+| 部署 | 匹配模型和框架版本，检查资源，启动单服务或 Prefill–Decode 分离服务 | 启动命令、真实生成结果、运行组件及可验证的上游优化 |
 | 压测 | 固定输入/输出长度，按并发分档测量；首轮关闭 prefix cache | 每档请求成功数、token 吞吐、首 token 延迟和逐 token 延迟 |
 | 采集 | 在持续负载中采集 PyTorch trace；支持的 NVIDIA 环境可采 Nsight Systems | 按 rank 验收的时间线；PD 部署分别保留 prefill、decode 两个角色的结果 |
 | 分析 | 检查热点 kernel、计算与通信重叠、融合机会，再沿时间线核对谁在等待 | 可定位到具体窗口的瓶颈证据，以及值得验证的候选 |
@@ -94,6 +94,9 @@ python3 -m unittest discover -s scripts/tests
 ### 算子实现与加速库
 
 - Attention、MoE 与矩阵乘 · [CANN ops-transformer](https://gitcode.com/cann/ops-transformer) · [FlashInfer](https://github.com/flashinfer-ai/flashinfer) · [DeepGEMM](https://github.com/deepseek-ai/DeepGEMM) · [AITER](https://github.com/ROCm/aiter)
+- 昇腾矩阵乘与社区内核 · [CATLASS](https://gitcode.com/cann/catlass) · [TileLang Ascend](https://github.com/tile-ai/tilelang-ascend)
+- NVIDIA 矩阵乘与注意力 · [CUTLASS](https://github.com/NVIDIA/cutlass) · [FlashAttention](https://github.com/Dao-AILab/flash-attention)
+- AMD 矩阵乘与注意力 · [hipBLASLt](https://github.com/ROCm/rocm-libraries/tree/develop/projects/hipblaslt) · [Composable Kernel](https://github.com/ROCm/rocm-libraries/tree/develop/projects/composablekernel) · [FlashAttention ROCm 后端](https://github.com/Dao-AILab/flash-attention#amd-rocm-support)
 - 通用算子与设备后端 · [XPU 算子](https://github.com/intel/torch-xpu-ops) · [oneDNN](https://github.com/uxlfoundation/oneDNN) · [torch_musa](https://github.com/MooreThreads/torch_musa) · [MLX](https://github.com/ml-explore/mlx)
 
 ### 通信与数据传输
@@ -106,6 +109,7 @@ python3 -m unittest discover -s scripts/tests
 
 - Ascend · [模型与配置](https://docs.vllm.ai/projects/ascend/en/latest/) · [GLM-5.3 配置](https://docs.vllm.ai/projects/ascend/en/v0.27.1rc/tutorials/models/GLM5.3.html) · [vLLM-Ascend 已合并 PR](https://github.com/vllm-project/vllm-ascend/pulls?q=is%3Apr+is%3Amerged)
 - vLLM 与 SGLang · [vLLM Recipes](https://docs.vllm.ai/projects/recipes/en/latest/) · [vLLM 已合并 PR](https://github.com/vllm-project/vllm/pulls?q=is%3Apr+is%3Amerged) · [SGLang 调参指南](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning) · [SGLang 已合并 PR](https://github.com/sgl-project/sglang/pulls?q=is%3Apr+is%3Amerged)
+- 平台框架 · [插件依赖矩阵](https://docs.vllm.ai/projects/ascend/en/latest/getting_started/installation.html) · [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM)
 - 平台适配 · [MUSA 框架与模型 recipe](platforms/moore/sources.md) · [TPU Inference](https://github.com/vllm-project/tpu-inference) · [MLX LM](https://github.com/ml-explore/mlx-lm)
 - BenchToTune 调优流程 · [选择与验证方法](references/optimization-sources.md)
 

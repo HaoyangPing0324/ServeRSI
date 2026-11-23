@@ -67,7 +67,7 @@ metadata:
 
 1. 按“首次启动”规则确认实验身份，创建或校验每个四级实验目录内独立的 `environment.toml`。
 2. 需要了解字段、两层配置或变量数组时，读取 [references/configuration.md](references/configuration.md)。
-3. 配置完整且准备创建、部署、压测或 profiling 时，读取 [references/workflow.md](references/workflow.md)。
+3. 配置完整且准备创建、部署、压测或 profiling 时，读取 [references/workflow.md](references/workflow.md)。部署时按[优化实现索引](references/optimization-sources.md)查实际组件更新及社区替代，结果写入启动服务章节。
 4. 执行远端资源核查、端口定位、容器停止或删除前，读取 [references/operations/common-operations.md](references/operations/common-operations.md)，按已验证的最小操作路径执行。
 5. 生成或验收目录时，读取 [references/project-contract.md](references/project-contract.md)。
 6. 准备或运行 benchmark 时，加载[压测规则](benchmark/SKILL.md)。
