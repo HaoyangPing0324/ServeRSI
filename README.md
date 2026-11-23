@@ -51,17 +51,25 @@ Skill 会询问缺少的卡型、框架或部署方式，按需在当前工作�
 
 ## 项目结构
 
-| 位置 | 用途 |
-|---|---|
-| [SKILL.md](SKILL.md) | 主入口，按任务选择流程。 |
-| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) · [agents/](agents/) | 不同 agent 的工作区入口和 Codex 的 skill 元数据。 |
-| [platforms/](platforms/) | 各硬件平台的官方资料与实测经验。 |
-| [benchmark/](benchmark/) · [profiling/](profiling/) | 服务压测、性能采集与 trace 分析。 |
-| [references/](references/) | 部署、调优、上游实现检索与报告规范。 |
-| [multi-agent/](multi-agent/) | 多环境并行实验的角色与分工。 |
-| [scripts/](scripts/) | 工程生成、校验和结果比较；含实验模板与测试。 |
-| [example/](example/) · [assets/](assets/) | 实验示例与报告；项目 Logo 和图标。 |
-| [servers.toml](servers.toml) · [environment.toml](environment.toml) | 工作区主机清单与单个实验的环境配置模板。 |
+```text
+BenchToTune/
+├── SKILL.md             # 按任务选择部署、压测或调优流程
+├── AGENTS.md            # Codex 等 agent 的工作区入口
+├── CLAUDE.md            # Claude Code 的工作区入口
+├── agents/              # Codex skill 元数据
+├── servers.toml         # 工作区主机清单模板
+├── environment.toml     # 单个实验的环境配置模板
+├── platforms/           # 各硬件平台的官方资料与实测经验
+├── benchmark/           # 压测负载、指标与执行规则
+├── profiling/           # 性能采集与 trace 分析
+├── references/          # 部署、调优、上游实现检索与报告规范
+├── multi-agent/         # 多环境并行实验的角色与分工
+├── scripts/             # 实验工程生成、校验和结果比较
+│   ├── templates/       # 单服务与 PD 分离实验模板
+│   └── tests/           # 离线测试
+├── example/             # 实验示例与报告
+└── assets/              # 项目 Logo 和图标
+```
 
 ## 框架与硬件
 
