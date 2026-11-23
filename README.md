@@ -81,14 +81,24 @@ python3 -m unittest discover -s scripts/tests
 
 **方法参考**
 
-- [社区优化实现索引](references/optimization-sources.md) — 按平台和瓶颈查找算子、通信库、框架补丁与模型配置。
-
 - [PyTorch Profiler Recipe](https://docs.pytorch.org/tutorials/recipes/recipes/profiler_recipe.html) · [Profiler API](https://docs.pytorch.org/docs/2.15/profiler.html) — 算子耗时、输入形状和调用栈采集。
 - [Temporal Breakdown](https://hta.readthedocs.io/en/latest/source/features/temporal_breakdown.html) — 按设备分析计算、通信和内存活动的时间分布。
 - [vLLM · Kernel Microbenchmark](https://github.com/vllm-project/vllm/tree/0c1fcdb649bb84ea178379c7badf2953fe1c4fcf/.agents/skills/kernel-microbenchmark) · [Profiling Guide](https://docs.vllm.ai/en/stable/contributing/profiling/) — 用实际 shape 和可比基线复测热点 kernel。
 - [NVIDIA Nsight Systems User Guide](https://docs.nvidia.com/nsight-systems/UserGuide/index.html) — 从系统时间线定位 CPU 发射、同步和通信等待。
 - [NVIDIA Nsight Compute Profiling Guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html) — 用硬件计数器判断单个 CUDA kernel 的计算或带宽瓶颈。
-- [昇腾 MindStudio-Agent](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md) · [AMD Magpie](https://github.com/amd/skills/blob/6c17cc32376b5ea75eb867e8e92901d3a18aeef8/skills/magpie-kernel-evaluator/SKILL.md) · [Intel Skills](https://github.com/intel/skills) — 分别参考多卡等待诊断、热点算子验证和 XPU 服务采集流程。
-- [Moore Perf Compute](https://docs.mthreads.com/mooreperf/mooreperf-doc-online/moore_perf_compute/introduction/) · [OpenXLA XProf](https://openxla.org/xprof/hlo_op_profile) · [Apple Metal GPU 计数器](https://developer.apple.com/documentation/xcode/analyzing-apple-gpu-performance-using-counter-statistics) — 平台专用性能指标及分析方法。
+- [昇腾 MindStudio-Agent](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md) — 采用先定位慢 rank、再区分通信等待与计算耗时的流程。
+- [AMD Magpie](https://github.com/amd/skills/blob/6c17cc32376b5ea75eb867e8e92901d3a18aeef8/skills/magpie-kernel-evaluator/SKILL.md) — 从推理 trace 定位热点，验证候选算子，再回到服务复测。
+- [Intel Skills](https://github.com/intel/skills) — 按框架选择 XPU 采集与压测工具，按核数对比 Linux CPU 热点。
+- [Moore Perf System](https://www.mthreads.com/product/MoorePerfSystem) · [Moore Perf Compute](https://docs.mthreads.com/mooreperf/mooreperf-doc-online/moore_perf_compute/introduction/) · [OpenXLA XProf](https://openxla.org/xprof/hlo_op_profile) · [Apple Metal GPU 计数器](https://developer.apple.com/documentation/xcode/analyzing-apple-gpu-performance-using-counter-statistics) — 平台时间线、算子与硬件计数器分析。
+
+**调优时检索的上游实现** · [选择与验证方法](references/optimization-sources.md)
+
+- **Ascend + vLLM** · [模型与配置](https://docs.vllm.ai/projects/ascend/en/latest/) · [vLLM-Ascend 已合并 PR](https://github.com/vllm-project/vllm-ascend/pulls?q=is%3Apr+is%3Amerged) · [CANN ops-transformer](https://gitcode.com/cann/ops-transformer) · [HCCL](https://gitcode.com/cann/hccl) · [GLM-5.3 配置](https://docs.vllm.ai/projects/ascend/en/v0.27.1rc/tutorials/models/GLM5.3.html)
+- **NVIDIA** · [FlashInfer](https://github.com/flashinfer-ai/flashinfer) · [DeepGEMM](https://github.com/deepseek-ai/DeepGEMM) · [DeepEP](https://github.com/deepseek-ai/DeepEP) · [NCCL](https://github.com/NVIDIA/nccl)
+- **AMD** · [AITER](https://github.com/ROCm/aiter) · [ROCm DeepEP](https://github.com/ROCm/DeepEP) · [RCCL](https://github.com/ROCm/rccl)
+- **Intel XPU / CPU** · [XPU 算子](https://github.com/intel/torch-xpu-ops) · [oneDNN](https://github.com/uxlfoundation/oneDNN) · [oneCCL](https://github.com/uxlfoundation/oneCCL)
+- **Moore Threads** · [torch_musa](https://github.com/MooreThreads/torch_musa) · [MUSA 框架与模型 recipe](platforms/moore/sources.md)
+- **TPU / Apple** · [TPU Inference](https://github.com/vllm-project/tpu-inference) · [MLX](https://github.com/ml-explore/mlx) · [MLX LM](https://github.com/ml-explore/mlx-lm)
+- **框架与配置** · [vLLM Recipes](https://docs.vllm.ai/projects/recipes/en/latest/) · [vLLM 已合并 PR](https://github.com/vllm-project/vllm/pulls?q=is%3Apr+is%3Amerged) · [SGLang 已合并 PR](https://github.com/sgl-project/sglang/pulls?q=is%3Apr+is%3Amerged) · [SGLang 调参指南](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning) · [Mooncake](https://github.com/kvcache-ai/Mooncake)
 
 <p align="center"><a href="#快速开始"><img src="assets/icon.png" width="30" alt="返回快速开始"></a></p>
