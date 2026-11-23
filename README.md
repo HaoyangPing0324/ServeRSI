@@ -79,7 +79,7 @@ python3 scripts/create_inference_project.py --init --workspace workspace \
 
 每个实验保存在 `<workspace>/<hardware>/<model>/<framework>/<deployment>/`。环境配置写入 `environment.toml`，实验参数写入 `experiment.toml`，复现命令和结果汇总至 `<title>.md`。采集与调优产物分别在 `profiling_results/`、`tuning/`。示例中的主机和挂载路径按自己的环境填写，标有 placeholder 的文件仅展示布局。
 
-## 开发与参考
+## 开发与验证
 
 在仓库根目录运行离线测试：
 
@@ -89,6 +89,19 @@ python3 -m unittest discover -s scripts/tests
 
 [工程模板](scripts/templates/) · [工程校验器](scripts/validate_inference_project.py) · [交付规范](references/project-contract.md) · [压测目录职责](benchmark/SCOPE.md) · [采集目录职责](profiling/SCOPE.md)
 
-离线分析采用 [SGLang trace 分析实现](https://github.com/sgl-project/sglang/tree/27997a872f3d49f724b519157d4c0b8e48346b5a/.agents/skills/llm-torch-profiler-analysis)。性能测量参考 [PyTorch Profiler](https://docs.pytorch.org/tutorials/recipes/recipes/profiler_recipe.html)、[Temporal Breakdown](https://hta.readthedocs.io/en/latest/source/features/temporal_breakdown.html)、[vLLM 微测](https://github.com/vllm-project/vllm/tree/0c1fcdb649bb84ea178379c7badf2953fe1c4fcf/.agents/skills/kernel-microbenchmark)、[Nsight Systems](https://docs.nvidia.com/nsight-systems/UserGuide/index.html) 和 [Nsight Compute](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html)。[第三方声明](THIRD_PARTY_NOTICES.txt)
+## 参考资料
+
+**直接采用**
+
+- [SGLang · LLM Torch Profiler Analysis](https://github.com/sgl-project/sglang/tree/27997a872f3d49f724b519157d4c0b8e48346b5a/.agents/skills/llm-torch-profiler-analysis) — 复用 kernel 归因、重叠和融合分析代码，适配为本项目的离线三表分析器。[第三方声明](THIRD_PARTY_NOTICES.txt)
+- [NVIDIA · Nsight Systems 分析 skill](profiling/nsight-systems/SKILL.md) — 随项目内置，用于核验和分析 `.nsys-rep` 报告。
+
+**方法参考**
+
+- [PyTorch Profiler Recipe](https://docs.pytorch.org/tutorials/recipes/recipes/profiler_recipe.html) · [Profiler API](https://docs.pytorch.org/docs/2.15/profiler.html) — 算子耗时、输入形状和调用栈采集。
+- [Temporal Breakdown](https://hta.readthedocs.io/en/latest/source/features/temporal_breakdown.html) — 按设备分析计算、通信和内存活动的时间分布。
+- [vLLM · Kernel Microbenchmark](https://github.com/vllm-project/vllm/tree/0c1fcdb649bb84ea178379c7badf2953fe1c4fcf/.agents/skills/kernel-microbenchmark) · [Profiling Guide](https://docs.vllm.ai/en/stable/contributing/profiling/) — 用实际 shape 和可比基线复测热点 kernel。
+- [NVIDIA Nsight Systems User Guide](https://docs.nvidia.com/nsight-systems/UserGuide/index.html) — 从系统时间线定位 CPU 发射、同步和通信等待。
+- [NVIDIA Nsight Compute Profiling Guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html) — 用硬件计数器判断单个 CUDA kernel 的计算或带宽瓶颈。
 
 <p align="center"><a href="#快速开始"><img src="assets/icon.png" width="30" alt="返回快速开始"></a></p>
