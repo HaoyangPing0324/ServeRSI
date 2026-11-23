@@ -1,8 +1,8 @@
 ---
 name: bench-to-tune
-description: Automate official-reference-based LLM inference service scaffolding, remote hardware checks, deployment, benchmark, profiling, and evidence-backed analysis for SGLang, vLLM, and platform-specific runtimes.
+description: Deploy, benchmark, profile, and optimize LLM inference services such as vLLM and SGLang. Analyze existing traces, investigate bottlenecks, and compare tuning candidates against a measured baseline.
 metadata:
-  short-description: 推理服务部署、压测与 Profiling 自动化
+  short-description: 推理服务部署、压测、性能分析与调优
 ---
 
 # BenchToTune
@@ -19,21 +19,25 @@ metadata:
 
 调用端按实际操作系统选择文件与传输工具。Linux shell 示例只用于已确认的 Linux 环境；绝对路径限于容器协议、远端标准接口或本次配置解析值。
 
+## 入口与路由
+
+只加载当前任务对应的规则。执行实验时同时遵循[阶段契约](references/task-contract.md)。
+
+| 用户要做什么 | 从哪里开始 |
+|---|---|
+| 创建或继续实验、部署服务 | [配置](references/configuration.md) → [执行流程](references/workflow.md)。首次测试按官方配置关闭 prefix cache。 |
+| 查询资源或操作容器 | [远端操作](references/operations/common-operations.md) |
+| 生成或验收实验目录 | [工程规范](references/project-contract.md) |
+| 对服务压测 | [压测规则](benchmark/SKILL.md) |
+| 采集新 trace 或 Nsys 报告 | [采集规则](profiling/SKILL.md)，按需加载负载协议。 |
+| 分析已有文件 | PyTorch GPU trace 走[离线分析器](profiling/torch-triage/README.md)，`.nsys-rep` 走[内置 Nsight Systems skill](profiling/nsight-systems/SKILL.md)，Ascend 原始 PROF 走[昇腾平台入口](platforms/ascend/sources.md)。结论按[分析规范](references/analysis-report.md)整理；缺少上下文时只补问影响判读的框架、角色或窗口。 |
+| 优化性能 | [联合调优](references/autotuning.md)。先确认目标、范围、预算和可比基线，再查官方及社区实现、验证正确性、用原负载复测。涉及替换源码时加载[隔离覆盖规则](references/source-overrides.md)。 |
+
 ## 首次启动：先确认实验身份，再让用户填写文件
 
-工作区维护独立的 `servers.toml` 服务器清单，模板为 `<AUTOMATION_ROOT>/servers.toml`。清单不存在时先创建并引导用户填写；已提供明确环境值可预填，不覆盖已有文件。每种硬件/候选机器组一条 `[[servers]]`，包含type、唯一alias、operations_command和`[[servers.hosts]]`。用户未明确指定卡型且不能从其明确选中的既有实验确定时，询问“你打算在什么卡上部署？”，并列清单候选；用户指定卡型/厂商时按清单匹配，唯一匹配即可使用，多匹配（例如同厂商多种卡）、无匹配或信息冲突先询问，不按空闲资源、历史偏好或模糊别名猜选。清单仅是环境来源，不决定卡数、并行度或授权远端执行。
+创建或执行实验时，按[初始化与填写引导](references/configuration.md#首次初始化与填写引导)确认卡型、精确模型、框架与部署方式。使用当前工作区或用户指定的位置，每个组合独立保存为 `<WORKSPACE>/<hardware>/<model>/<framework>/<deployment>/`。已有实验复用其配置。
 
-当用户要创建、部署、压测或 profiling 时，先确定实验身份并隔离配置；只有身份选择在对话中询问，机器与目录等详细环境仍由用户填文件：
-
-1. 确定用户指定的工作区 `<WORKSPACE>`；未指定时使用当前工作区。区分工作区与实验目录，不能直接在工作区根部创建共享 `environment.toml`。
-2. 从当前请求或明确选中的既有实验确认“硬件平台/目录别名、精确模型、推理框架、部署方法”。缺哪项就询问哪项，不从空闲设备、模型家族、旧项目或模板推断。部署方法包括单服务、PD 等拓扑，不是部署/压测/profiling 这类任务口令。
-3. 多模型、多平台、多框架或多方法请求先确认实际组合清单；不擅自做笛卡尔积。每个组合分别建立 `<WORKSPACE>/<hardware>/<model>/<framework>/<deployment>/`，即 `<EXPERIMENT_DIR>`；相同组合复用已有实验，不覆盖其配置。
-4. 身份确认后即可创建四级目录及该目录内的 `environment.toml`。使用 `scripts/create_inference_project.py --init` 或调用端等价能力，从规范根模板初始化，并将工作区 `servers.toml` 中选定条目复制为实验的 `[server]`/`[[server.hosts]]`，预填已确认身份字段；缺少的工程目录等仍让用户填写。完整脚手架在配置验收后才生成。不能把规范根模板或清单直接当作运行配置。
-5. 已有目标配置时保留并核对身份，不从清单覆盖。`servers.toml` 只为新实验提供环境快照；清单更新不自动同步/改变既有实验，刷新须用户明确要求并先展示差异。身份与目录不一致时先报告。用户明确给出的旧根级/外部配置可作为待迁移来源，只读确认后将本实验配置放入对应实验目录；不得静默移动、删除、覆盖或同时让多个实验共用可变运行配置。
-6. 用户填写前，提供每份实验内配置的可点击绝对路径、对应实验组合及简短填写指引，然后暂停。配置未完成前不搜索教程、不连接远端、不生成完整脚手架；已完成的独立实验可以按用户授权继续。
-7. 用户表示已填写后，重新解析并校验对应文件的必填项和四级目录身份；有误时让用户修正同一文件。本地环境/设计表与交付放在该四级目录；运行脚本和内部材料在已配置远端workspace_dir/title维护，不在本地生成活动源码树。
-
-除非用户明确要求代填或要求通过只读探测补全某些字段，否则 AI 只创建/保留配置文件并引导用户填写。具体字段说明见 [references/configuration.md](references/configuration.md)。
+从工作区 `servers.toml` 预填已知环境，缺项给用户可点击的实验 `environment.toml` 路径。用户填好后再校验、连接和生成工程；独立组合可分别推进。仅分析用户提供的本地文件时，直接走下表的离线路径。
 
 `project.host_models_dir` 固定挂载到容器内 `/models`。`container_models_dir` 和 `output_root` 都是流程内部值，不要求用户填写，也不应出现在新生成的工程配置中。
 
@@ -62,20 +66,6 @@ metadata:
 ## 多agent协同：默认且必需
 
 按[角色与权限](multi-agent/README.md)分组，每种精确卡型配置 scheduler、design、execute、analyze，加一级 coordinator。恢复已有原生身份，容量或嵌套不足时报缺口。按[流水线](multi-agent/task-pipeline.md)处理依赖和冲突，异常逐级即时上报。各角色仅加载当前任务所需文件。
-
-## 入口与路由
-
-1. 按“首次启动”规则确认实验身份，创建或校验每个四级实验目录内独立的 `environment.toml`。
-2. 需要了解字段、两层配置或变量数组时，读取 [references/configuration.md](references/configuration.md)。
-3. 配置完整且准备创建、部署、压测或 profiling 时，读取 [references/workflow.md](references/workflow.md)。首次部署按目标版本官方教程建立关闭 prefix cache 的基线；优化检索仅在进入调优阶段且已有可比基线后进行。
-4. 执行远端资源核查、端口定位、容器停止或删除前，读取 [references/operations/common-operations.md](references/operations/common-operations.md)，按已验证的最小操作路径执行。
-5. 生成或验收目录时，读取 [references/project-contract.md](references/project-contract.md)。
-6. 准备或运行 benchmark 时，加载[压测规则](benchmark/SKILL.md)。
-7. 运行 PyTorch Profiler、Nsys 或完整 profiling 采集时，加载[采集规则](profiling/SKILL.md)；该 Skill 会在准备 workload 时加载 benchmark Skill。
-8. 只有在分析 `.nsys-rep` 或核对 Nsys CLI 时，才加载[Nsys 分析规则](profiling/nsight-systems/SKILL.md)；严格执行它的 bootstrap 和证据规则。
-9. 撰写或更新 `ANALYSIS.md` 时读取 [references/analysis-report.md](references/analysis-report.md)：解释图和实际thread/stream，按现象、分析、结论制表，最后总结瓶颈与按优先级排列的优化验证建议。
-10. 用户要求修改/替换框架源码、算子或两者组合时，读取 [references/source-overrides.md](references/source-overrides.md)，使用单服务/PD模板的`server/source_overrides/`隔离机制；不修改共享镜像，不把单项通过推导为组合通过。
-11. 用户要求自动调优/按分析优化配置、框架或算子时，读取 [references/autotuning.md](references/autotuning.md)：瓶颈证据→检索现成算子、通信、框架和配置优化→一个联合候选→正确性/chat→关闭采集的benchmark基线对比。先确认目标、范围、预算及基线；不默认分三轮压测或无限迭代。
 
 远端优化实验与分析按轮次集中在tuning/<study-id>/，保留baseline及各candidate的配置、源码、验证和压测结果；本地只回收可编辑参数、实际改动source/framework与source/operators、修改说明及必要报告/已要求的采集分析，不复制完整工作归档。正常结束不自动恢复基线，不把恢复操作混入性能目标选项；保留基线文件用于比较不代表重启基线服务。
 
