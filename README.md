@@ -16,7 +16,7 @@
 </p>
 <p align="center">
   <a href="#快速开始">快速开始</a> · <a href="#实验流程">实验流程</a> ·
-  <a href="#项目结构">项目结构</a> · <a href="#框架与硬件">框架与硬件</a> · <a href="#示例与产物">示例与产物</a>
+  <a href="#项目结构">项目结构</a> · <a href="#框架与硬件">框架与硬件</a>
 </p>
 
 BenchToTune 把硬件、模型、框架和部署方式相同的一组测量放在一个实验目录。多种卡型可以同时开工：每种卡型由一组 agent 负责设计、执行和分析，协调者汇总结果。你可以走完整流程，也可以只部署服务、只跑压测，或直接分析已有 trace。
@@ -74,25 +74,6 @@ BenchToTune/
 ## 框架与硬件
 
 主要推理框架为 **SGLang、vLLM**。[平台指南](platforms/README.md)收录了 NVIDIA、Ascend、AMD、Moore Threads、Intel XPU、Google TPU、Apple Metal 和 CPU 的部署资料。
-
-## 示例与产物
-
-| 示例 | 建议从这里看起 |
-|---|---|
-| **H20 · GLM · SGLang 单服务** | [完整实验报告](example/h20/glm-v53-flash/sglang/single/h20_glm-v53-flash_sglang_single.md)：从服务启动到请求验证、压测和采集。 |
-| **H20 · DeepSeek · SGLang PD 分离** | [部署与采集报告](example/h20/deepseek-v4-flash/sglang/pd-aggregation/h20_deepseek-v4-flash_sglang_pd-aggregation.md) · [联合优化对照](example/h20/deepseek-v4-flash/sglang/pd-aggregation/tuning/20261021-joint-c1-c8-c32/AUTOTUNING_REPORT.md)：查看 P/D 两侧的配置和逐档性能变化。 |
-
-每个实验保存在 `<workspace>/<hardware>/<model>/<framework>/<deployment>/`。环境配置写入 `environment.toml`，实验参数写入 `experiment.toml`，复现命令和结果汇总至 `<title>.md`。采集与调优产物分别在 `profiling_results/`、`tuning/`。示例中的主机和挂载路径按自己的环境填写，标有 placeholder 的文件仅展示布局。
-
-## 开发与验证
-
-在仓库根目录运行离线测试：
-
-```bash
-python3 -m unittest discover -s scripts/tests
-```
-
-[工程模板](scripts/templates/) · [工程校验器](scripts/validate_inference_project.py) · [交付规范](references/project-contract.md) · [压测目录职责](benchmark/SCOPE.md) · [采集目录职责](profiling/SCOPE.md)
 
 ## 参考资料
 
