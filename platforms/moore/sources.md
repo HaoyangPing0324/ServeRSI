@@ -11,3 +11,7 @@
 | SGLang / MUSA导航 | [通用SGLang入口](../sources.md) | 从Hardware Platforms中的Moore Threads MUSA入口进入，核对精确型号、模型、框架版本和拓扑。 |
 
 本页未列出的推理框架组合不视为已支持；在上述官方入口无法定位后再按[导航规则](../README.md)检索。实际经验只从[获批经验](experience.md)读取。
+
+## 性能分析入口
+
+先用 [Moore Perf System](https://www.mthreads.com/product/MoorePerfSystem) 的 CPU/GPU 时间线定位等待或关键 kernel。对该 kernel 用 [Moore Perf Compute](https://docs.mthreads.com/mooreperf/mooreperf-doc-online/moore_perf_compute/introduction/) 看计算与访存利用率，必要时用 MemoryWorkloadAnalysis 细查访存。

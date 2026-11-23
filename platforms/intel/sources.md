@@ -10,3 +10,7 @@
 | vLLM / SGLang通用资料 | [通用框架入口](../sources.md) | 继续核对目标模型、框架版本与CLI，不从CUDA或CPU条目迁移未经验证的参数。 |
 
 实际经验只从[获批经验](experience.md)读取。
+
+## 性能分析入口
+
+运行中的 vLLM-XPU 服务，用 [vllm-xpu-profile](https://github.com/intel/skills/blob/de483ffc74cb133ac5548fba67a5165e0925bcc1/skills/vllm-xpu-profile/SKILL.md) 在真实请求窗口开启并停止 Torch 采集，按设备事件定位热点。SGLang-XPU 服务压测选 [sglang-xpu-bench](https://github.com/intel/skills/blob/de483ffc74cb133ac5548fba67a5165e0925bcc1/skills/sglang-xpu-bench/SKILL.md)，并发、请求数和输入输出长度沿用实验配置。

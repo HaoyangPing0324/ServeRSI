@@ -19,6 +19,8 @@ PyTorch Profiler和Nsys分析均须在ANALYSIS.md给出可执行候选，而非�
 
 ## 2. 结合官方指南制定联合方案
 
+按[平台导航](../platforms/README.md)进入目标平台资料页的“性能分析入口”。已安装且输入格式匹配时调用对应 skill；否则读取其方法，使用目标环境已有工具取得同类证据。只对已验证的实际负载报告收益。
+
 SGLang配置建议同时依据[官方Hyperparameter Tuning](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning)、对应安装版本CLI/源码和本次分析。记录访问时间、版本及适用前提；网页参数在旧版本可能改名或不存在，不能照抄。
 
 重点按证据评估请求供给、实际batch、KV预算、调度保守度、chunked prefill、max-running-requests、CUDA Graph覆盖、TP/DP及合法后端。指南的离线吞吐建议不自动适用于在线延迟目标；不盲目增大队列或并发。精确检查点的权重格式与必需后端仍优先，不能因通用建议改坏模型兼容性。首轮no-prefix基线仍保留，任何cache/量化/并行等候选变更须在计划中明确，不能隐藏。

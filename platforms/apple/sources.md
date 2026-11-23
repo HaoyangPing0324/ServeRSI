@@ -10,3 +10,7 @@
 | vLLM / SGLang通用资料 | [通用框架入口](../sources.md) | 核对OpenAI兼容服务、模型语义与目标版本；平台实现和启动参数仍以Metal专用文档为准。 |
 
 实际经验只从[获批经验](experience.md)读取。
+
+## 性能分析入口
+
+目标服务可被 Xcode 捕获时，按 [Metal GPU 计数器指南](https://developer.apple.com/documentation/xcode/analyzing-apple-gpu-performance-using-counter-statistics) 检查热点 dispatch 的性能统计；只使用该芯片可提供的计数器。

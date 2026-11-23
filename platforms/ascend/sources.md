@@ -14,3 +14,7 @@
 具体设备型号与软件组合必须按本次官方资料核验；历史验证结论只从[获批经验](experience.md)读取。
 
 定位模型时先看官方模型族教程（如Dense/MoE分类），再选当前采用版本的tag及必要的固定commit。模型族页已覆盖目标尺寸而未列独立启动命令时，按其平台启动方式与目标检查点形成最小命令直接试跑；不因缺少独立模型标题停下，也不为已配置卡型的显示后缀另做搜索。软件/设备的具体兼容问题在启动日志或实际报错出现后再针对性定位。
+
+## 性能分析入口
+
+多 rank 的 NPU 采集出现步时偏差时，按 [MindStudio-Agent 集成指南](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md) 选择 `ascend-cluster-fast-slow-rank-detector` 定位异常 rank，再按等待或计算证据选 `ascend-communication-analysis` 或 `ascend-computation-analysis`。先核对该 skill 要求的导出格式、rank 覆盖和 msprof-analyze 版本；只有单 rank 数据时只分析该 rank。

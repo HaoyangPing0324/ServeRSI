@@ -10,3 +10,7 @@
 | vLLM / SGLang通用资料 | [通用框架入口](../sources.md) | 用于定位模型与服务语义；TPU后端实现、镜像和拓扑仍以本页对应插件资料为准。 |
 
 实际经验只从[获批经验](experience.md)读取。
+
+## 性能分析入口
+
+已有 XProf 采集时，用 [HLO Op Profile](https://openxla.org/xprof/hlo_op_profile) 从耗时模块下钻到具体 HLO 或融合子算子，同时看计算与 HBM 带宽利用率，优先验证占时高的候选。

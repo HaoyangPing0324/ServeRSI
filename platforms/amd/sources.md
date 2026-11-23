@@ -10,3 +10,7 @@
 | vLLM / SGLang通用资料 | [通用框架入口](../sources.md) | 选择目标版本后定位模型支持、CLI、PD、benchmark与profiling；平台插件参数不能从CUDA直接照搬。 |
 
 实际经验只从[获批经验](experience.md)读取。
+
+## 性能分析入口
+
+已有 ROCm 推理 trace 时，用 [magpie-kernel-evaluator](https://github.com/amd/skills/blob/6c17cc32376b5ea75eb867e8e92901d3a18aeef8/skills/magpie-kernel-evaluator/SKILL.md) 的 TraceLens 流程区分 prefill、decode 热点，再把关键 kernel 映射到源码。比较候选时使用实测 shape 和 dtype，先验数值，再微测，最后回到原服务负载复测。执行前在目标环境检查 Magpie CLI 与该版本支持的后端。

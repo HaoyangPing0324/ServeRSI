@@ -10,3 +10,7 @@
 | vLLM / SGLang通用资料 | [通用框架入口](../sources.md) | 核对目标模型、API和CLI；GPU/NPU专用并行、显存与profiling参数不得迁移到CPU。 |
 
 实际经验只从[获批经验](experience.md)读取。
+
+## 性能分析入口
+
+Linux CPU 推理出现核心数增加而吞吐停滞时，可参考 Intel [linux-perf](https://github.com/intel/skills/blob/de483ffc74cb133ac5548fba67a5165e0925bcc1/skills/linux-perf/SKILL.md) 对比两档核数的热点与计数器。先固定线程绑定与内存 NUMA 节点；事件选择以现场 CPU 和 perf 支持为准。
