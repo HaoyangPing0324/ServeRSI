@@ -1,231 +1,91 @@
-<div align="center">
+<p align="center"><img src="assets/wordmark.png" width="510" alt="BenchToTune"></p>
 
-# Inference Service Automation
+# <img src="assets/icon.png" width="36" height="36" alt=""> 从压测到优化
 
-**面向真实算力环境的大模型推理服务自动化 Skill**<br>
-**AI-native automation for production LLM inference experiments**
+**中文** · 面向 AI Agent 的大模型推理实验工具包：部署服务、测量基线、定位瓶颈，并在相同负载下验证优化收益。
 
-从一句需求开始，自动完成环境准备、远端部署、真实问答验证、Benchmark、
-Profiler / Nsys 采集、瓶颈分析与优化验证。
+**English** · An agent toolkit for reproducible LLM serving experiments. Deploy a service, measure a baseline, trace bottlenecks, and verify improvements under the same workload.
 
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Framework](https://img.shields.io/badge/Framework-SGLang%20%7C%20vLLM-6C5CE7)](#支持范围)
-[![Hardware](https://img.shields.io/badge/Platform-8%20Platform%20Guides-00A67E)](#支持范围)
-[![Status](https://img.shields.io/badge/Status-Active%20Development-F59E0B)](#项目状态)
+[快速开始](#快速开始) · [看一个完整实验](#看一个完整实验) · [平台与工具](#平台与工具) · [English quickstart](#english-quickstart)
 
-[立即使用](#立即使用) · [能力范围](#能力范围) · [工作流程](#工作流程) · [交付产物](#交付产物)
+## 这个项目解决什么问题
 
-</div>
+同一个模型，换一档并发、开启前缀缓存，或者把 prefill 和 decode 分到两台机器，吞吐和延迟都可能改变。这个项目把**硬件、检查点、框架、部署拓扑**固定为一次实验的身份，让 agent 保存实际配置、测量负载和命令。看到“改快了”时，可以追问三个问题：哪档并发变快了？慢请求是否也受益？下一次能否复现？
 
----
+| 想回答的问题 | 工具会留下什么 |
+|---|---|
+| 这个模型在我的设备上能否提供服务？ | 与当前版本匹配的部署配置、启动命令、健康检查和一次真实生成结果 |
+| 服务在什么负载下开始变慢？ | 按并发分档的基线，保留请求数、token 数、吞吐、延迟和失败情况；首轮关闭 prefix cache |
+| 时间花在计算、通信还是等待？ | 单服务混合时间线，或 PD 两种角色各自的 trace；可从单 rank 的热点追到 CPU 调用和设备 stream |
+| 改参数、框架或算子后有收益吗？ | 同检查点、同资源和同负载的对照，附正确性验证、实际改动和可独立阅读的实验报告 |
 
-## 这是什么
+## 快速开始
 
-Inference Service Automation 是一套由 AI 直接使用的推理服务实验 Skill。
+克隆并进入仓库：
 
-你只需要告诉 AI 想在什么硬件上，用什么模型和框架完成什么任务。AI 会读取 [`SKILL.md`](SKILL.md)，代办目录创建、配置初始化、远端工程生成、命令执行、结果验收和报告整理；需要由你提供的环境信息，AI 会集中写入配置表并给出填写指引。
-
-它交付的是一个**可配置、可验证、可复现**的实验，而不是一组临时命令。
-
-## 立即使用
-
-把需求直接交给 AI：
-
-```text
-使用 inference-service-automation：
-在 H20 上用 SGLang 单服务部署 Qwen3-30B-A3B，
-完成真实 chat 验证后运行 ISL=1024、OSL=512、并发 1/4/8 的 benchmark。
+```bash
+git clone https://github.com/HaoyangPing0324/BenchToTune.git
+cd BenchToTune
 ```
 
-就这么简单。
+**用 agent 运行。** 用能读取工作区文件的 coding agent 打开仓库根目录。Codex 和 Claude Code 的入口均指向 [SKILL.md](SKILL.md)；其他客户端可显式要求读取该文件。实际部署需要已配置的 SSH 目标、模型、兼容镜像及可用设备。按精确卡型并行调度需要客户端支持对应的子 agent 容量。只查看示例或初始化配置无需 GPU。
 
-你不需要手动：
+给 agent 一个可以验收的请求：
 
-- 创建实验目录；
-- 复制模板或配置文件；
-- 调用项目生成器；
-- 拼装 Docker、服务、Benchmark 或 Profiling 命令；
-- 整理日志、结果目录和复现报告。
+> 读取 SKILL.md。在我的 NVIDIA H20 上，用 SGLang 单服务部署 Qwen3-30B-A3B。先验证一次真实问答，再用输入 1024、输出 512、并发 1/4/8 建立基线。告诉我从哪一档开始逐 token 延迟明显上升。
 
-AI 会自动创建并预填配置，但部分内容仍需要你确认或填写：
+**先离线试一次。** 在仓库根目录，用 Python 3.11+ 执行下列命令。它只创建实验配置，不连接远端。
 
-- `servers.toml`：工作区的硬件平台和候选 SSH 主机清单；不存在时由 AI 创建，已有明确值时由 AI 预填。
-- `environment.toml`：单个实验的远端工作目录、模型路径和主机入口；AI 在确认实验身份后创建，你补全无法从需求确定的环境值。
-- `experiment.toml`：AI 根据官方配置或迁移候选生成的实验设计表；你可以查看、修改，并明确要求 AI 应用新版本。
-
-配置未填写完整前，AI 不会连接远端或提前生成完整工程。你也可以明确要求 AI 根据你提供的信息代填，或授权其通过只读探测补全指定字段。
-
-### 更多需求示例
-
-**只部署并验证**
-
-```text
-在 Ascend 910C 上用 vLLM 部署 Qwen3-30B-A3B。
-服务上线并完成一次真实问答后停止，不运行压测。
+```bash
+python3 scripts/create_inference_project.py --init --workspace workspace --hardware gpu --hardware-type "Example GPU" --model qwen3-8b --framework sglang --deployment single
 ```
 
-**运行基线压测**
+打开生成的 `workspace/gpu/qwen3-8b/sglang/single/environment.toml`。填入自己的 SSH 别名、远端工程目录、宿主机模型目录及容器内模型路径，然后告诉 agent 配置已就绪。需要复用多台主机时，把[示例清单](servers.toml)复制到实验工作区，换成自己的 SSH 别名，在初始化时选择对应的 hardware alias。已有实验保留自己的主机快照。
 
-```text
-对当前实验运行 benchmark：ISL=1024、OSL=512，并发 1/4/8，
-每档 20 个正式请求，首轮关闭 prefix cache。
+## 看一个完整实验
+
+- **单服务部署**：[H20 / GLM / SGLang 实验报告](example/h20/glm-v53-flash/sglang/single/h20_glm-v53-flash_sglang_single.md)。从一份报告顺着启动命令、请求和采集步骤阅读。适合第一次了解工程布局。
+- **Prefill–Decode 分离**：[H20 / DeepSeek / SGLang 实验报告](example/h20/deepseek-v4-flash/sglang/pd-aggregation/h20_deepseek-v4-flash_sglang_pd-aggregation.md)。查看两个角色的资源和采集边界，再读[一次联合优化对照](example/h20/deepseek-v4-flash/sglang/pd-aggregation/tuning/20261021-joint-c1-c8-c32/AUTOTUNING_REPORT.md)。
+
+示例展示特定配置的历史记录，标为 placeholder 的文件仅演示布局。示例里的主机名、宿主机挂载和端口都要换成本次实验的实际值。
+
+## 平台与工具
+
+| 层次 | 从哪里开始 |
+|---|---|
+| 部署 | [八类平台资料](platforms/README.md)覆盖 NVIDIA、Ascend、AMD、Moore Threads、Intel XPU、TPU、Apple Metal 和 CPU。每个组合分别核对精确型号、框架版本、模型与后端。 |
+| 压测 | [Benchmark](benchmark/SKILL.md) 定义输入/输出长度、并发、预热、成功条件及可比性。 |
+| 采集 | [Profiling](profiling/SKILL.md) 规定持续负载下的采集窗口和各 rank 验收条件。NVIDIA 环境可结合 [Nsight Systems](profiling/nsight-systems/SKILL.md)。 |
+| 离线分析 | [PyTorch trace 三表分析器](profiling/torch-triage/README.md)输出热点、重叠机会与融合候选；[分析规则](references/analysis-report.md)说明如何核对关键路径。 |
+| 优化 | [联合调优](references/autotuning.md)把配置、框架和算子候选绑定到基线与验证预算。 |
+
+## 实验文件
+
+| 文件 | 用途 |
+|---|---|
+| `environment.toml` | 每个实验的主机、目录与模型入口 |
+| `experiment.toml` | 用户可查看、编辑并要求应用的设计参数 |
+| `<title>.md` | 按实际完成的阶段汇集源码、命令和结果的正式报告 |
+| `profiling_results/`、`tuning/` | 实际开展采集或优化后产生的 trace、分析和候选对照 |
+
+实验目录为 `<workspace>/<hardware>/<model>/<framework>/<deployment>/`。阶段可独立请求：只部署、只压测或只分析已有 trace。资源归属、分工与交付边界见[任务契约](references/task-contract.md)、[角色分工](multi-agent/README.md)及[工程契约](references/project-contract.md)。
+
+## English quickstart
+
+Open the checkout with a coding agent and point it at [SKILL.md](SKILL.md). For an offline first run, execute the Python command above and open the generated TOML file. For a live deployment, provide your own SSH target, model directory and compatible container image.
+
+Try asking: *“Deploy Qwen3-30B-A3B on my H20 using SGLang. Verify one generation, benchmark concurrency 1, 4 and 8 under the same workload, and report where inter-token latency starts to rise.”* The agent records the commands and results for each requested stage. Start with the [single-service example](example/h20/glm-v53-flash/sglang/single/) or the [disaggregated serving example](example/h20/deepseek-v4-flash/sglang/pd-aggregation/).
+
+## 开发与验证
+
+在仓库根目录运行离线测试。修改共享协议时，同步检查[单服务与 PD 模板](scripts/templates/)和对应示例；涉及长期运行或真实加速器的验证另行记录。
+
+```bash
+python3 -m unittest discover -s scripts/tests
 ```
 
-**采集性能数据**
+[生成器](scripts/create_inference_project.py) · [工程校验器](scripts/validate_inference_project.py) · [Benchmark 目录职责](benchmark/SCOPE.md) · [Profiling 目录职责](profiling/SCOPE.md) · [Agent 配置](agents/openai.yaml)
 
-```text
-在并发 8 下运行 PyTorch Profiler 和 Nsys。
-Profiler 不生成 native key_averages，完成后验收并回收核心产物。
-```
+## 参考与致谢
 
-**分析瓶颈**
-
-```text
-分析当前实验已有的 Profiler 和 Nsys 结果，
-区分事实、推断和待验证项，给出按优先级排列的优化建议。
-```
-
-**完成一次优化闭环**
-
-```text
-以提升吞吐且不显著恶化 TPOT 为目标，基于现有分析设计一个联合优化候选。
-保持 benchmark 负载不变，完成正确性验证和基线对比。
-```
-
-## AI 会做什么
-
-一次任务通常包含以下自动化工作：
-
-1. 从需求中识别硬件、模型、框架、部署方式和任务边界。
-2. 自动建立隔离的实验目录、初始化配置，并引导你补全必要的环境字段。
-3. 从已收录的平台官方入口定位当前版本和精确模型资料。
-4. 在目标服务器生成工程、检查资源冲突并启动服务。
-5. 按模型的真实输入约定完成生成请求验证。
-6. 只执行你要求的 Benchmark、Profiler、Nsys、分析或优化阶段。
-7. 验收原生产物，维护用户可编辑设计表和唯一正式报告。
-8. 汇报实际配置、核心结果、证据路径和合理的下一步。
-
-如果缺少依赖、需要下载额外资源、扩大资源范围或可能影响其他任务，AI 会先说明影响并等待授权。
-
-## 工作流程
-
-```mermaid
-flowchart LR
-    A[描述需求] --> B[AI 初始化实验]
-    B --> C[匹配官方资料]
-    C --> D[远端部署]
-    D --> E[真实 Chat 验证]
-    E --> F[Benchmark]
-    F --> G[Profiler / Nsys]
-    G --> H[瓶颈分析]
-    H --> I[优化验证]
-
-    D -. 持续维护 .-> J[可复现报告]
-    F -. 持续维护 .-> J
-    G -. 持续维护 .-> J
-    I -. 持续维护 .-> J
-```
-
-各阶段彼此独立。只要求部署时，流程会在服务健康并完成真实生成验证后结束，不会擅自继续压测或采集。
-
-## 能力范围
-
-- **部署与验证**：单服务、双节点、Prefill–Decode 分离及平台专用拓扑。
-- **真实性能压测**：自定义输入/输出长度、并发档位、请求规模与数据集。
-- **性能采集**：PyTorch Profiler，以及受支持 NVIDIA 环境中的 Nsight Systems。
-- **证据化分析**：计算、通信、调度、空闲、长尾和阶段覆盖分析。
-- **优化闭环**：配置、推理框架源码、算子或联合候选的正确性和性能对比。
-- **多 Agent 协同**：按硬件类型组织 design、execute、analyze 角色。
-- **干净交付**：本地只保留用户配置、正式报告、必要结果和实际修改源码。
-
-### 阶段口令
-
-| 你的请求 | 完成边界 |
-| --- | --- |
-| `部署一下` | 服务健康，并完成符合模型输入约定的真实生成请求 |
-| `压测` / `benchmark` | 按确认的负载生成可解析结果 |
-| `跑 profiler` | 运行 PyTorch Profiler 并验收本轮 Trace |
-| `跑 nsys` | 运行 Nsight Systems 并保留可打开的 `.nsys-rep` |
-| `跑 profiling` | 依次完成 PyTorch Profiler 与 Nsys |
-| `分析 profiler 结果` | 只分析已有 PyTorch Trace，不启动新采集 |
-| `分析 nsys 结果` | 按 Nsys 专用证据流程分析已有报告 |
-| `分析瓶颈` | 综合已有采集结果形成瓶颈结论 |
-| `优化` | 在确认目标、范围、预算和基线后验证优化候选 |
-| `项目暂停` / `项目结束` | 清理可证明属于本实验的运行态，保留工程与结果 |
-
-## 支持范围
-
-| 维度 | 当前能力 |
-| --- | --- |
-| 推理框架 | SGLang、vLLM，以及平台专用运行时的适配流程 |
-| 部署拓扑 | Single、Dual、Prefill–Decode 分离及配置化多机拓扑 |
-| 已维护平台导航 | NVIDIA CUDA、Ascend NPU、Moore Threads MUSA、AMD ROCm、Intel XPU、Google TPU、Apple Metal、CPU |
-| 性能测试 | OpenAI 兼容服务负载、并发 Benchmark、关闭 Prefix Cache 的首轮基线 |
-| Profiling | PyTorch Profiler；受支持 NVIDIA 环境中的 Nsight Systems |
-| 优化范围 | 服务配置、推理框架源码、算子或联合候选 |
-
-> [!NOTE]
-> 平台导航表示项目已经收录对应官方资料入口，不等于所有“硬件 × 模型 × 框架 × 版本”组合都经过真实部署验证。AI 会针对当前组合核对资料并以实际运行结果为准。
-
-完整平台导航见 [`platforms/README.md`](platforms/README.md)。
-
-## 交付产物
-
-每个实验使用独立目录：
-
-```text
-<workspace>/<hardware>/<model>/<framework>/<deployment>/
-├── environment.toml              # 环境与远端入口
-├── experiment.toml               # 用户可查看和修改的实验设计
-├── <title>.md                     # 唯一正式报告
-├── profiling_results/            # 实际开展采集时存在
-└── tuning/<study>/               # 实际开展优化时存在
-```
-
-正式报告按实际开展的阶段组织：
-
-```text
-启动服务 → Baseline 压测 → Profiling → 优化 1 → 优化 2 → ...
-```
-
-报告展开真实执行命令、自定义源码和结果；即使脱离远端工程，也能复现已经记录的流程。
-
-## 项目结构
-
-```text
-.
-├── SKILL.md                       # AI 总编排入口
-├── benchmark/                     # Benchmark Skill
-├── profiling/                     # Profiling 与 Nsys 分析 Skill
-├── platforms/                     # 八类平台官方资料与获批经验
-├── multi-agent/                   # Agent 角色和调度协议
-├── references/                    # 配置、流程、交付、分析与调优规范
-├── scripts/                       # 生成、校验、收集与对比工具
-├── scripts/templates/             # 单服务与 PD 工程模板
-└── example/                       # 完整参考工程
-```
-
-## 设计原则
-
-- **官方资料优先**：先从已收录入口定位目标版本和模型，缺口再检索。
-- **部署优先**：完成最小安全检查后直接启动，用实际日志定位问题。
-- **阶段隔离**：未请求的 Benchmark、Profiling、分析和优化不会自动执行。
-- **基线可信**：首轮 Benchmark 关闭 Prefix Cache，避免缓存掩盖真实表现。
-- **资源安全**：不抢占、停止或删除归属不明的进程和容器。
-- **证据分层**：官方资料、静态检查、示例历史和真实硬件结果分别表述。
-- **远端真源**：活动脚本与运行材料保留在远端，本地只回收干净交付。
-
-## 进一步阅读
-
-- [总编排规则](SKILL.md)
-- [完整执行流程](references/workflow.md)
-- [阶段口令与完成边界](references/task-contract.md)
-- [工程结构与交付契约](references/project-contract.md)
-- [多 Agent 协同架构](multi-agent/README.md)
-- [平台资料导航](platforms/README.md)
-- [Benchmark Skill](benchmark/SKILL.md)
-- [Profiling Skill](profiling/SKILL.md)
-
-## 项目状态
-
-项目正在持续打磨。新增平台资料、可复现问题或工作流改进都应注明适用范围、证据与验证结果；官方页面可访问不等于已经完成真实硬件验证。
+离线分析采用 [SGLang trace 分析实现](https://github.com/sgl-project/sglang/tree/27997a872f3d49f724b519157d4c0b8e48346b5a/.agents/skills/llm-torch-profiler-analysis)，见[第三方声明](THIRD_PARTY_NOTICES.txt)。分析与测量方法参考 [PyTorch Profiler](https://docs.pytorch.org/tutorials/recipes/recipes/profiler_recipe.html)、[Temporal Breakdown](https://hta.readthedocs.io/en/latest/source/features/temporal_breakdown.html)、[vLLM 微测](https://github.com/vllm-project/vllm/tree/0c1fcdb649bb84ea178379c7badf2953fe1c4fcf/.agents/skills/kernel-microbenchmark)、[Nsight Systems](https://docs.nvidia.com/nsight-systems/UserGuide/index.html) 和 [Nsight Compute](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html)。

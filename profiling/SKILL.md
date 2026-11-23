@@ -55,6 +55,8 @@ profile_capture 链路最终以独立 Python 进程运行采集脚本（容器�
 - scripts/collect_profiler_results.py自动识别time workload，支持--single-host或两PD主机、显式--client-host及两角色独立TP数。回收后重新检查本地混合trace，暂存通过才发布；失败保留旧合格结果。
 - Trace导出可能干扰服务，这次负载延迟不作为普通benchmark指标。
 
+收到分析口令或进入已授权的自动调优分析阶段后，按[PyTorch 热点与请求延迟](../references/analysis-report.md#pytorch-热点与请求延迟)判断是否值得做算子微测。对已验收的 GPU trace，可交由分析角色使用[离线三表分析器](torch-triage/README.md)。交接时注明已有的请求或迭代标识、阶段、shape 和调用栈；未采集的字段标为缺失。
+
 ## Nsys
 
 - 仅在NVIDIA且目标版本支持时使用。各计算角色先以server/nsys_service.sh包装服务；single不传角色，PD分别传prefill/decode。这不是对普通服务的事后attach。

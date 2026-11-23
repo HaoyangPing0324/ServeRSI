@@ -1,11 +1,11 @@
 ---
-name: inference-service-automation
+name: bench-to-tune
 description: Automate official-reference-based LLM inference service scaffolding, remote hardware checks, deployment, benchmark, profiling, and evidence-backed analysis for SGLang, vLLM, and platform-specific runtimes.
 metadata:
   short-description: 推理服务部署、压测与 Profiling 自动化
 ---
 
-# Inference service automation
+# BenchToTune
 
 把一次任务交付为可复现的实验目录，而不是一组临时命令。有精确官方教程时以其为参数真源；缺少时遵循迁移部署规则，以目标模型和平台的已核实事实约束候选。以`scripts/templates/`为当前执行协议的维护源；`example/`仅示范模型适配、报告和轻量结果结构，不作为新任务配置或成功证据。
 
@@ -13,15 +13,11 @@ metadata:
 
 修改共享脚本协议、配置层、结果布局或交付格式时，同时核对两个example及其引用，并运行`scripts/tests/test_example_contract.py`；示例通用代码与对应模板同步，模型专属请求/参数单独保留。公共生成依赖放共享模板，不从example提取；历史摘要、格式占位和本次实测状态必须区分。
 
-配置验收后、开始设计工程或编写报告前，先按任务阅读`example/`中的同拓扑工程：单服务参考[GLM single](example/h20/glm-v53-flash/sglang/single/)，PD参考[DeepSeek PD](example/h20/deepseek-v4-flash/sglang/pd-aggregation/)。先看目录与报告章节，再按当前阶段选读相关启动脚本、采集实现或结果表；不要求完整通读两套工程，不把大段示例代码或对话转发给每个角色。示例帮助理解工程应该如何组织、命令与源码如何呈现、结果如何紧跟执行步骤；目标硬件/模型参数及实测数字仍从本次证据确定，示例未覆盖或未实跑之处不构成兼容保证。`example/`只保留完整工程，不放独立主机镜像、历史结果仓库或原生目录图集。生成代码来自模板，写作风格与工程验收同时参考example。
+配置验收后，按拓扑选读[单服务示例](example/h20/glm-v53-flash/sglang/single/)或[PD 示例](example/h20/deepseek-v4-flash/sglang/pd-aggregation/)，仅取本阶段脚本和报告章节。示例只保留完整参考工程。
 
-普通部署、压测与采集不创建`tuning/`。仅在用户授权实际优化轮次后按需建立该轮计划、候选与对比结果，不预生成空优化目录。
+规范根 `<AUTOMATION_ROOT>` 为本文件所在目录。模板与工具按相对路径解析。本地配置和交付均在实验四级目录，远端脚本在配置的 workspace_dir/title 维护。仅获准实施优化轮次后创建 `tuning/`。
 
-正式报告按[单文档写作规范](references/delivery-report.md)实时维护：只写已开展流程，正文主要为实际脚本还原的完整命令/源码和紧随其后的结果，不写整理说明或核验流水，不引用其他文件补步骤。读者只拿到一个Markdown也须能创建全部自定义文件并完成已记录流程；多机复制逐条展开。不同平台可调整小节，所有运行语义必须来自实际执行版本。
-
-运行时定位本 Skill 的根入口 `SKILL.md`，将其所在目录、即同时包含 `benchmark`、`profiling`、`scripts`、`example` 和模板 `environment.toml` 的目录记为 `<AUTOMATION_ROOT>`。总流程入口固定为 `<AUTOMATION_ROOT>/SKILL.md`；`benchmark/` 本身是压测 Skill，`profiling/` 本身是采集 Skill，并包含独立的官方 Nsys 分析 Skill。所有模板、工具和关联Skill从根入口按相对层级解析；实际工程脚本在配置的远端目录生成/编辑；不得硬编码某台机器的盘符、用户目录或安装路径。先确认实验身份，在本地 `<WORKSPACE>/<hardware>/<model>/<framework>/<deployment>/` 使用独立 `environment.toml`，远端执行工程仍为配置的workspace_dir/title；用户明确指定配置时仍需核对目录身份。位于 `<AUTOMATION_ROOT>` 根部的同名文件只用于初始化，工作区根级旧配置只作为迁移来源。配置所在目录就是本地交付目录，不再追加四级路径；它不再要求包含远端脚本树。
-
-调用端操作系统未知。Skill 源文件、reference、模板和辅助脚本中的本地资源只按 `SKILL.md`、`<AUTOMATION_ROOT>`、工程配置或实验目录之间的相对关系定位；不得写入开发机器的绝对路径、盘符、固定用户目录或仅在当前机器成立的目录结构，也不得用 PowerShell、`cmd.exe`、POSIX shell 或某个平台的文件复制命令作为唯一做法。创建目录、复制模板、运行 Python、上传和收集结果时，使用当前工具提供的跨平台文件/API 能力，或选择调用端实际可用的等价实现。Linux shell 命令只用于已确认的远端 Linux 主机或 Linux 容器，并明确其执行环境。只有容器接口约定（例如固定挂载点）、远端 Linux 标准接口（例如 `/proc`），或由配置/运行时解析得到并仅作为本次执行数据的路径可以是绝对路径；不得把它们替换为开发机专有值。
+调用端按实际操作系统选择文件与传输工具。Linux shell 示例只用于已确认的 Linux 环境；绝对路径限于容器协议、远端标准接口或本次配置解析值。
 
 ## 首次启动：先确认实验身份，再让用户填写文件
 
@@ -65,14 +61,7 @@ metadata:
 
 ## 多agent协同：默认且必需
 
-实际实验按[multi-agent/README.md](multi-agent/README.md)运行：一级coordinator → 每种精确卡型一个二级scheduler → design、execute、analyze三个三级。共`1 + 4 × 卡型数`个原生Agent；同型多机复用组，不同型号分组。恢复调度Agent，不启动Python scheduler/App Server或独立CLI会话，不设置transfer。
-
-一级只对接用户、确认授权与汇总；二级管任务、依赖、三个FIFO及资源，既不SSH也不替三级研究源码/结果。design允许SSH文件操作，直接在远端工程设计/编辑脚本、配置和正式报告，兼必要交付回收；execute负责命令、资源现场、排错与验收，可读相关脚本/日志并隔离试修；analyze只读已验收结果和必要元数据，首份结果前完全空闲。父Agent只读必要摘要/协调元数据，缺信息询问对应角色，不越级派工或重复工作。
-
-普通过程静默，完成只回一次必要摘要，异常首次确认即由三级报二级、二级立即报一级，一级及时通知用户；先报已知事实/影响，证据随后补齐，不等根因或修复，也不因独立任务可继续而截留。只在角色明确完成/安全暂停后更新busy，后台running不是完成；不读取会话历史推断忙闲。高优先级任务在安全边界切换，驻留服务仍占资源；按[multi-agent/task-pipeline.md](multi-agent/task-pipeline.md)流水线推进。
-
-源码与内部运行材料保留远端；本地仅接收[干净交付白名单](references/project-contract.md#远端真源与本地交付)。角色指引有明确读取/操作边界，初始化时传实际规范根及文档绝对路径，只加载当前阶段必要内容。容量或原生嵌套不足时报告准确限制，不假装完整团队、不默默退回一级包办。修改Skill不授权远端实验。
-
+按[角色与权限](multi-agent/README.md)分组，每种精确卡型配置 scheduler、design、execute、analyze，加一级 coordinator。恢复已有原生身份，容量或嵌套不足时报缺口。按[流水线](multi-agent/task-pipeline.md)处理依赖和冲突，异常逐级即时上报。各角色仅加载当前任务所需文件。
 
 ## 入口与路由
 
@@ -81,9 +70,9 @@ metadata:
 3. 配置完整且准备创建、部署、压测或 profiling 时，读取 [references/workflow.md](references/workflow.md)。
 4. 执行远端资源核查、端口定位、容器停止或删除前，读取 [references/operations/common-operations.md](references/operations/common-operations.md)，按已验证的最小操作路径执行。
 5. 生成或验收目录时，读取 [references/project-contract.md](references/project-contract.md)。
-6. 准备或运行 benchmark 时，加载 `benchmark/SKILL.md`。
-7. 运行 PyTorch Profiler、Nsys 或完整 profiling 采集时，加载 `profiling/SKILL.md`；该 Skill 会在准备 workload 时加载 benchmark Skill。
-8. 只有在分析 `.nsys-rep` 或核对 Nsys CLI 时，才加载 `profiling/nsight-systems/SKILL.md`；严格执行它的 bootstrap 和证据规则。
+6. 准备或运行 benchmark 时，加载[压测规则](benchmark/SKILL.md)。
+7. 运行 PyTorch Profiler、Nsys 或完整 profiling 采集时，加载[采集规则](profiling/SKILL.md)；该 Skill 会在准备 workload 时加载 benchmark Skill。
+8. 只有在分析 `.nsys-rep` 或核对 Nsys CLI 时，才加载[Nsys 分析规则](profiling/nsight-systems/SKILL.md)；严格执行它的 bootstrap 和证据规则。
 9. 撰写或更新 `ANALYSIS.md` 时读取 [references/analysis-report.md](references/analysis-report.md)：解释图和实际thread/stream，按现象、分析、结论制表，最后总结瓶颈与按优先级排列的优化验证建议。
 10. 用户要求修改/替换框架源码、算子或两者组合时，读取 [references/source-overrides.md](references/source-overrides.md)，使用单服务/PD模板的`server/source_overrides/`隔离机制；不修改共享镜像，不把单项通过推导为组合通过。
 11. 用户要求自动调优/按分析优化配置、框架或算子时，读取 [references/autotuning.md](references/autotuning.md)：分析建议→一个配置/框架/算子联合候选→正确性/chat→关闭采集的benchmark基线对比。先确认目标、范围、预算及基线；不默认分三轮压测或无限迭代。
