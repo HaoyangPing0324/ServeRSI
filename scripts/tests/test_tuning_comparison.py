@@ -61,6 +61,22 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.compare()
         with self.assertRaises(ValueError): self.compare(objective="unknown")
 
+    def test_tie_meets_zero_threshold_without_reporting_improvement(self):
+        self.new["runs"][0]["metrics"]["throughput"] = 100
+        result = self.compare(minimum=0)
+        self.assertTrue(result["objective_passed"])
+        self.assertEqual(result["verdict"], "unchanged")
+        self.assertIsNone(result["within_baseline_range"])
+
+    def test_candidate_within_observed_baseline_range(self):
+        extra = copy.deepcopy(self.old["runs"][0])
+        extra["metrics"]["throughput"] = 110
+        self.old["runs"].append(extra)
+        self.new["runs"][0]["metrics"]["throughput"] = 109
+        result = self.compare(minimum=1)
+        self.assertTrue(result["objective_passed"])
+        self.assertEqual(result["verdict"], "within_baseline_range")
+
     def test_multiple_runs_median(self):
         self.new["runs"].append(copy.deepcopy(self.new["runs"][0]))
         self.new["runs"][1]["metrics"]["throughput"] = 140

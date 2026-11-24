@@ -68,10 +68,24 @@ def compare(baseline, candidate, objective, direction, minimum, guardrails=()):
         checks.append(check)
     passed = result["improvement_pct"] >= minimum
     guards_passed = all(check["passed"] for check in checks)
+    gain = result["improvement_pct"]
+    low, high = result["baseline_range"]
+    has_repeats = len(old_runs) > 1
+    within_range = has_repeats and low <= result["candidate_median"] <= high
+    if not guards_passed:
+        verdict = "guardrail_failed"
+    elif gain == 0:
+        verdict = "unchanged"
+    elif gain > 0 and within_range:
+        verdict = "within_baseline_range"
+    elif passed:
+        verdict = "observed_improvement"
+    else:
+        verdict = "below_threshold"
     return {"baseline": baseline.get("variant"), "candidate": candidate.get("variant"),
             "run_counts": [len(old_runs), len(new_runs)], "objective": result,
             "min_improvement_pct": minimum, "objective_passed": passed, "guardrails": checks,
-            "verdict": "guardrail_failed" if not guards_passed else "observed_improvement" if passed else "below_threshold",
+            "verdict": verdict, "within_baseline_range": within_range if has_repeats else None,
             "limitations": "Observed measurements only; no statistical significance or per-layer causality established.",
             "single_observation": len(old_runs) == 1 or len(new_runs) == 1}
 

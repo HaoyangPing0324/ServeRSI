@@ -49,6 +49,20 @@ Skill 会询问缺少的卡型、框架或部署方式，按需在当前工作�
 
 [压测协议](benchmark/SKILL.md) · [采集协议](profiling/SKILL.md) · [离线 trace 分析](profiling/torch-triage/README.md) · [联合调优](references/autotuning.md)
 
+### 一轮调优怎样做决定
+
+假设 decode 变慢，agent 先从请求时间线定位等待发生在哪个 rank、哪个并发档。若耗时集中在专家通信，就按实际消息大小、互联和权重格式查找平台通信库、框架补丁与融合算子。估算收益时只计关键路径上暴露的等待时间。
+
+一次服务压测或采集可能耗时数十分钟。BenchToTune 允许将调度参数、通信后端、框架补丁和算子组成**一个联合候选**。默认从完整基线提取并发 1、8、32 三档，用同一套候选压测同时观察吞吐、首 token 延迟、逐 token 延迟和尾延迟。每项改动可追溯，收益按整个候选报告。
+
+| 实验问题 | 到哪里看 |
+|---|---|
+| 服务实际按什么配置运行？ | 实验目录的 `experiment.toml` 保存设计参数，`experiment.env` 与服务启动记录还原实际命令。 |
+| 哪些改动允许尝试，什么结果算通过？ | 本轮 `AUTOTUNING_PLAN.md` 写明主目标、质量与延迟约束、允许改动及预算。 |
+| 如何知道提速来自同一套评测？ | 压测前比对固定输入、计时和计数代码的指纹；压测后逐档核对成功率和实际 token 量。有重复基线时，同时报告波动范围。 |
+
+[联合调优协议](references/autotuning.md) · [上游实现索引](references/optimization-sources.md)
+
 ## 多任务调度
 
 主协调者（coordinator）按精确卡型分派实验，再汇总各组结果。图中 A、B、C 是任务，α、β 是卡型。A 和 B 共用 α 的 scheduler，即使模型不同或分布在多台同型号机器上。每个 scheduler 管理设计（design）、执行（execute）、分析（analyze）三个角色及各自的队列。
@@ -93,6 +107,10 @@ BenchToTune/
 - [AMD Magpie](https://github.com/amd/skills/blob/6c17cc32376b5ea75eb867e8e92901d3a18aeef8/skills/magpie-kernel-evaluator/SKILL.md) — 从推理 trace 定位热点，验证候选算子，再回到服务复测。
 - [Intel Skills](https://github.com/intel/skills) — 按框架选择 XPU 采集与压测工具，按核数对比 Linux CPU 热点。
 - [vLLM · Kernel Microbenchmark](https://github.com/vllm-project/vllm/tree/0c1fcdb649bb84ea178379c7badf2953fe1c4fcf/.agents/skills/kernel-microbenchmark) · [Profiling Guide](https://docs.vllm.ai/en/stable/contributing/profiling/) — 用实际 shape 和可比基线复测热点 kernel。
+
+### 性能建模与实验验收
+
+- [Super Reasoning Engine](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6) — 借鉴瓶颈收益估算、基线波动判断和固定评测输入检查，适配多平台联合候选。
 
 ### 性能采集与分析
 

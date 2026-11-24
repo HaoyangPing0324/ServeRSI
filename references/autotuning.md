@@ -19,7 +19,7 @@ PyTorch Profiler和Nsys分析均须在ANALYSIS.md给出可执行候选，而非�
 
 ## 2. 先查现成优化，再制定联合方案
 
-按[优化实现索引](optimization-sources.md)检索与瓶颈匹配的算子、通信、框架或配置。优先评估当前版本已有的开关和后端，再看上游已发布实现、已合并补丁及社区候选。先确认或测得官方配置的可比基线，再首次查询；后续轮次复用上轮查询记录。能复用的先作为候选试用，部分匹配时做最小适配，没有合适实现时基于 trace 自研。
+先按[分析报告](analysis-report.md#估算值得优化的时间)估算最值得缩短的关键路径，再按[优化实现索引](optimization-sources.md)检索与瓶颈匹配的算子、通信、框架或配置。优先评估当前版本已有的开关和后端，再看上游已发布实现、已合并补丁及社区候选。先确认或测得官方配置的可比基线，再首次查询；后续轮次复用上轮查询记录。能复用的先作为候选试用，部分匹配时做最小适配，没有合适实现时基于 trace 自研。
 
 在现有计划的候选条目记下来源（版本、commit 或 PR）、直接采用/适配/自研、相对基线的实际变化，以及适用或淘汰理由。引用他人代码时核对许可与署名。上游成绩只作筛选依据；执行时验证后端真正命中，保留正确性证据，再用相同资源、负载与并发逐档复测。仅在主目标达到计划门槛且精度、延迟和资源约束均通过后判定采用；回退、无收益或证据不足的项记录原因及实际运行版本。
 
@@ -51,6 +51,17 @@ SGLang配置建议同时依据[官方Hyperparameter Tuning](https://docs.sglang.
 - 每轮优化建立tuning/<study-id>/，基线与所有候选共用此轮目录，保存配置、源码diff/摘要、依赖/构建记录与角色映射；候选独立ID，不覆盖历史。
 - 联合测试只能判断整个方案的效果，不能把收益分别归功于某个参数或内核。用户后续要求归因时，再确认是否增加单项消融测试及成本。
 
+### 在实际执行环境核对评测口径
+
+execute 在基线测量前用 [benchmark_fingerprint.py](../scripts/benchmark_fingerprint.py) 对本轮固定的请求样本或生成器、计时与 token 统计实现、正确性判据取 SHA-256。动态生成负载同时固定数据版本、seed 与解析后的参数。以下命令中的文件变量指向本轮实际使用的文件；有其他固定输入时追加同名参数。
+
+```bash
+python3 "$AUTOMATION_ROOT/scripts/benchmark_fingerprint.py" requests="$REQUEST_FIXTURE" metrics="$METRICS_IMPL" quality="$QUALITY_CHECK" > "$BASELINE_FINGERPRINT"
+python3 "$AUTOMATION_ROOT/scripts/benchmark_fingerprint.py" --check "$BASELINE_FINGERPRINT" requests="$REQUEST_FIXTURE" metrics="$METRICS_IMPL" quality="$QUALITY_CHECK"
+```
+
+远端可随现有 bootstrap 传入该脚本，将 AUTOMATION_ROOT 解析为工具所在根目录。第一条输出存入基线快照；第二条在候选环境、昂贵压测开始前读取该快照。比较实际生效文件，可跨目录或机器；采样、容差、长度等运行值仍由逐档 conditions 比对。计划允许修改的服务配置/算子放在 design 差异中。固定输入变化时先核实差异，恢复同口径或另建基线。历史基线仅能从当时封存的输入重建指纹；缺少快照时记录未核实项。
+
 ## 4. 先正确性，再性能
 
 1. 对修改的内核执行预先确认容差的数值、dtype/shape/out/stride等测试；框架改动执行对应行为回归。chat不能替代精度/质量测试。
@@ -71,6 +82,8 @@ SGLang配置建议同时依据[官方Hyperparameter Tuning](https://docs.sglang.
 远端Linux宿主在实验目录执行`bash benchmark_test.sh`（或`full`）使用原完整档位；`bash benchmark_test.sh tuning`仅本次选用1、8、32，脚本内部进入client容器运行实际压测。不得把experiment.env里的完整CONCURRENCIES永久改成三档。调优计划已授权的prefix/cache等设计差异可用于tuning模式，脚本模式不替代调优授权。
 
 三档候选逐档与完整基线中相同C比较，不能把三档总耗时/总吞吐与六档合计相比较，不能外推未测C。规范化比较输入按单档拆分，conditions记录相同的C、seed、请求数及其他对照因素；从完整基线提取对应档位即可，不重跑全套基线。任一档缺失/不可比先报告并确认补测，不静默跳过；最终报告写明覆盖1/8/32，其他档位未复测。
+
+对已有同档重复基线，比较候选中位数与基线实测最小值至最大值。正向变化仍在该区间内标为“落在已观测波动内”；区间外仍只称观测变化。单次基线标“波动未知”。若小幅差异决定是否采用且证据不足，先记待定，仅在预算允许时对受影响档位交错复测。该区间是描述统计。
 
 不因“更稳妥”擅自重复多轮或多档搜索。一次观测可报告变化，但不能证明统计显著或稳定；若波动影响判断，报告不确定并询问是否加测。已获准多轮时可AB/BA交错并汇总中位数/离散度，不默认增加工作量。
 
