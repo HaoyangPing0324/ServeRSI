@@ -4,7 +4,7 @@
 
 BenchToTune 是面向 **SGLang 和 vLLM** 的推理实验 skill。给它实验环境和停止条件，它会部署服务、测量基线、定位瓶颈，先小测候选改动，再用同一负载验证端到端收益。最终交付一份可复现的报告、采用的配置和实际替换的源码。
 
-[快速开始](#快速开始) · [实验流程](#实验流程) · [角色与会话](#角色与会话) · [结果与交付](#结果与交付) · [项目导航](#项目导航) · [参考资料](#参考资料)
+[快速开始](#快速开始) · [实验流程](#实验流程) · [角色与会话](#角色与会话) · [结果与交付](#结果与交付) · [项目结构](#项目结构) · [项目导航](#项目导航) · [参考资料](#参考资料)
 
 ## 快速开始
 
@@ -79,6 +79,35 @@ source/operators/        实际新增或替换的算子，按需交付
 ```
 
 启动用的 `environment.toml` 属于工作配置。运行脚本、内部 `experiment.env`、trace、逐请求数据、候选版本和构建产物默认留在远端；需要复算或查看原始时间线时可指定导出。[匿名报告示例](example/demo-card/demo-model/demo-framework/demo-mode/demo-card_demo-model_demo-framework_demo-mode.md) · [正式报告模板与写作规则](references/delivery-report.md) · [交付边界](references/project-contract.md)
+
+## 项目结构
+
+```text
+BenchToTune/
+├── SKILL.md                   # 主入口：按任务加载部署、压测、分析或调优规则
+├── AGENTS.md / CLAUDE.md      # Codex、Claude Code 等客户端的工作区入口
+├── servers.toml               # 工作区主机清单模板
+├── environment.toml           # 单次实验的环境配置模板
+├── agents/                    # Codex skill 的显示名称、默认提示词等元数据
+├── multi-agent/               # 角色分工、独立会话通信、任务调度与恢复
+├── platforms/                 # 按硬件平台组织官方资料入口和实测经验
+├── benchmark/                 # 压测负载、并发档位、指标口径与验收规则
+├── profiling/                 # 按平台采集时间线并分析已有结果
+│   ├── references/            # P/D 分离采集与历史步数窗口协议
+│   ├── nsight-systems/        # NVIDIA Nsight Systems 报告分析工具包
+│   └── torch-triage/          # PyTorch trace 离线热点分析工具
+├── references/                # 跨阶段规范：配置、联合调优、预测、RSI 与报告交付
+│   └── operations/            # 远端资源、镜像、容器和模型等操作规则
+├── scripts/                   # 生成与校验实验工程、比较结果、预测校正和候选认领
+│   ├── templates/             # 生成远端执行工程时使用的模板
+│   │   ├── inference-project/     # 单服务部署
+│   │   ├── inference-project-pd/  # Prefill/Decode 分离部署
+│   │   └── shared/                # 两种部署共用的实现
+│   └── tests/                 # 本地可运行的离线测试
+├── example/                   # 一份匿名本地交付示例：最终报告、采用的配置与替换源码
+├── assets/                    # README 使用的项目标识和图标
+└── THIRD_PARTY_NOTICES.txt    # 第三方组件声明
+```
 
 ## 项目导航
 
