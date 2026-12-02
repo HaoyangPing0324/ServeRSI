@@ -58,6 +58,6 @@
 
 ## 源码审阅交付
 
-只在本轮实际修改框架/算子后，design回收当前候选experiment.toml、source/framework与source/operators中实际修改/新增的完整文件，以及一份修改说明.md。保留源工程内部相对层级，说明改动原因、原版本/远端映射与验证边界。多个候选分目录；未改源码不建空source。原始benchmark、验证脚本、未改动框架、缓存和编译产物留远端，指标写报告。
+本地最终交付为一份 `<title>.md`、最终采用的 `experiment.toml`，以及 `source/framework/` 和 `source/operators/` 下实际新增或替换的文件。源码保留上游相对路径，版本、改动原因和验证结果写进正式报告。各轮证据留远端。
 
-被替换文件修改前原件同步回收baseline/source/{framework,operators}/，保持同名同层级，只存本轮涉及文件；新增文件标为新增，不伪造原件。
+远端 baseline/source/ 保留本轮涉及的原件和相对路径。

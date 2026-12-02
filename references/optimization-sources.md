@@ -1,5 +1,7 @@
 # 查找可复用的推理优化
 
+CUDA 算子候选可参考 [NVIDIA Kernel Design Agents](https://github.com/NVlabs/kda) 的任务定义、正确性对照、微测及晋级流程；结合真实 shape 和 dispatch 复测。
+
 进入调优且已有可比基线后做首次查询；后续轮次从上次查到的版本增量更新。仅加载目标平台，并同时走以下两条路径。
 
 1. **盘点运行栈。** 记录镜像 digest、模型架构/精度、卡型与拓扑、框架及插件版本。从启动日志、包元数据、后端选择器和已有 trace 识别 prefill/decode 的 attention、GEMM/MoE、集合通信及 PD connector。给出已加载或已执行的证据；仅安装、推测或未能映射到源码版本的项单列。

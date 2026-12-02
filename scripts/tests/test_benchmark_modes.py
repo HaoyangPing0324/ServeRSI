@@ -9,8 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = [ROOT / "scripts/templates/inference-project",
-            ROOT / "scripts/templates/inference-project-pd",
-            ROOT / "example/h20/deepseek-v4-flash/sglang/pd-aggregation"]
+            ROOT / "scripts/templates/inference-project-pd"]
 
 
 class BenchmarkModeTests(unittest.TestCase):
@@ -99,9 +98,8 @@ record_run() { printf 'REC'; printf ' %s' "$@"; printf '\\n'; }
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("Usage:", result.stderr)
 
-    def test_all_example_and_template_shell_syntax(self):
-        glm = ROOT / "example/h20/glm-v53-flash/sglang/single"
-        for project in [*PROJECTS, glm]:
+    def test_template_shell_syntax(self):
+        for project in PROJECTS:
             result = subprocess.run([self.bash, "-n", (project / "benchmark_test.sh").as_posix()], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 

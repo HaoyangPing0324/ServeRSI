@@ -7,13 +7,13 @@ metadata:
 
 # BenchToTune
 
-把一次任务交付为可复现的实验目录，而不是一组临时命令。有精确官方教程时以其为参数真源；缺少时遵循迁移部署规则，以目标模型和平台的已核实事实约束候选。以`scripts/templates/`为当前执行协议的维护源；`example/`仅示范模型适配、报告和轻量结果结构，不作为新任务配置或成功证据。
+把一次任务交付为可复现的实验目录，而不是一组临时命令。有精确官方教程时以其为参数真源；缺少时遵循迁移部署规则，以目标模型和平台的已核实事实约束候选。以`scripts/templates/`为当前执行协议的维护源；`example/`仅示范本地最终交付结构，不作为新任务配置或成功证据。
 
 文件落点遵循[中间文件边界](references/project-contract.md#中间文件边界)：AI辅助资料只在本次远端实验`coordination/`按用途分组，默认不回收本地；不在工作区根建立调度目录，不把预检/设计/报告准备Markdown散落在实验根。非必要中间文件不落盘。
 
-修改共享脚本协议、配置层、结果布局或交付格式时，同时核对两个example及其引用，并运行`scripts/tests/test_example_contract.py`；示例通用代码与对应模板同步，模型专属请求/参数单独保留。公共生成依赖放共享模板，不从example提取；历史摘要、格式占位和本次实测状态必须区分。
+远端工程分别由单服务与 PD 模板生成。修改交付格式时同步核对示例并运行 scripts/tests/test_example_contract.py。
 
-配置验收后，按拓扑选读[单服务示例](example/h20/glm-v53-flash/sglang/single/)或[PD 示例](example/h20/deepseek-v4-flash/sglang/pd-aggregation/)，仅取本阶段脚本和报告章节。示例只保留完整参考工程。
+[本地交付示例](example/demo-card/demo-model/demo-framework/demo-mode/) 仅展示最终报告、采用的配置和实际替换源码。
 
 规范根 `<AUTOMATION_ROOT>` 为本文件所在目录。模板与工具按相对路径解析。本地配置和交付均在实验四级目录，远端脚本在配置的 workspace_dir/title 维护。仅获准实施优化轮次后创建 `tuning/`。
 
@@ -29,11 +29,13 @@ metadata:
 | 查询资源或操作容器 | [远端操作](references/operations/common-operations.md) |
 | 生成或验收实验目录 | [工程规范](references/project-contract.md) |
 | 对服务压测 | [压测规则](benchmark/SKILL.md) |
-| 采集新 trace 或 Nsys 报告 | [采集规则](profiling/SKILL.md)，按需加载负载协议。 |
+| 采集性能数据 | 采集按目标硬件选择一个工具。NVIDIA 直接使用 Nsight Systems（nsys），其他平台使用 torch.profiler 及对应设备后端。目标版本缺少所需能力时报告缺口。见[采集规则](profiling/SKILL.md)。 |
 | 分析已有文件 | PyTorch GPU trace 走[离线分析器](profiling/torch-triage/README.md)，`.nsys-rep` 走[内置 Nsight Systems skill](profiling/nsight-systems/SKILL.md)，Ascend 原始 PROF 走[昇腾平台入口](platforms/ascend/sources.md)。结论按[分析规范](references/analysis-report.md)整理；缺少上下文时只补问影响判读的框架、角色或窗口。 |
-| 优化性能 | [联合调优](references/autotuning.md)。先确认目标、范围、预算和可比基线，再查官方及社区实现、验证正确性、用原负载复测。涉及替换源码时加载[隔离覆盖规则](references/source-overrides.md)。 |
+| 优化性能 | [联合调优](references/autotuning.md)。AI 根据任务和可比基线确定目标、范围与有限预算，再查官方及社区实现、验证正确性、用原负载复测。涉及替换源码时加载[隔离覆盖规则](references/source-overrides.md)。 |
 
-## 首次启动：先确认实验身份，再让用户填写文件
+## 首次启动：确认实验身份和测试条件
+
+启动实验默认遵循[端到端启动与 goal](references/auto-rsi.md)，一次收集缺项并确定停止模式，范围明确的单阶段请求只做该阶段。
 
 创建或执行实验时，按[初始化与填写引导](references/configuration.md#首次初始化与填写引导)确认卡型、精确模型、框架与部署方式。使用当前工作区或用户指定的位置，每个组合独立保存为 `<WORKSPACE>/<hardware>/<model>/<framework>/<deployment>/`。已有实验复用其配置。
 
@@ -65,9 +67,9 @@ metadata:
 
 ## 多agent协同：默认且必需
 
-按[角色与权限](multi-agent/README.md)分组，每种精确卡型配置 scheduler、design、execute、analyze，加一级 coordinator。恢复已有原生身份，容量或嵌套不足时报缺口。按[流水线](multi-agent/task-pipeline.md)处理依赖和冲突，异常逐级即时上报。各角色仅加载当前任务所需文件。
+按[角色与权限](multi-agent/README.md)分组，coordinator 直接管理一个项目级 analyze 和每种精确卡型的 scheduler。各 scheduler 管理本卡型的 design、execute、predict。Codex / ChatGPT 每个角色复用独立会话，按[定向通信协议](multi-agent/codex-chatgpt-sessions.md)登记地址、发送和恢复。按[流水线](multi-agent/task-pipeline.md)处理依赖和冲突，异常逐级即时上报。各角色仅加载当前任务所需文件。
 
-远端优化实验与分析按轮次集中在tuning/<study-id>/，保留baseline及各candidate的配置、源码、验证和压测结果；本地只回收可编辑参数、实际改动source/framework与source/operators、修改说明及必要报告/已要求的采集分析，不复制完整工作归档。正常结束不自动恢复基线，不把恢复操作混入性能目标选项；保留基线文件用于比较不代表重启基线服务。
+远端 tuning/<study-id>/ 封存每轮配置、源码、验证和压测结果。本地最终交付为一份 `<title>.md`、最终采用的 `experiment.toml`，以及 `source/framework/` 和 `source/operators/` 下实际新增或替换的文件。源码保留上游相对路径，版本、改动原因和验证结果写进正式报告。 正常结束保留当前服务。
 
 ## 正式交付报告
 
@@ -77,7 +79,7 @@ metadata:
 
 开始实际任务前必读 [阶段任务契约](references/task-contract.md)：它集中维护各口令的完成边界、阶段必需参数、耗时估计、超过5分钟的跟进选择、最多15分钟的检查间隔、各阶段核心产物汇报，以及缺失依赖/异常先确认规则。不得因入口精简而省略这些要求。
 
-部署到真实chat为止；压测、Profiler、Nsys、分析和调优按用户指定范围独立执行。首次benchmark完整档位、调优三档、Profiler聚合选择保留；默认time协议见profiling Skill。新增安装/下载或会改变实验语义的选择不得自行决定；已有用户授权按其范围执行。
+仅请求部署时，真实对话通过即完成。端到端任务继续压测、按平台 profiling、分析、预测与调优，直到 goal 的停止条件满足并完成交付。首次benchmark完整档位、调优三档、Profiler聚合选择保留；默认time协议见profiling Skill。新增安装/下载或会改变实验语义的选择不得自行决定；已有用户授权按其范围执行。
 
 ## 平台资料与经验
 
@@ -93,7 +95,7 @@ metadata:
 - 从官方命令逐项提取镜像、容器参数、服务命令和服务参数到 `experiment.env`。参数顺序尽量与教程一致，便于核对。
 - 首次测试以官方配置为基线，唯一预设差异是关闭 prefix cache。官方显式开启时移除启用参数，按目标版本核实禁用方式；默认已关闭时保留默认。其余性能设置沿用官方教程和框架默认值。记录生效配置及来源。必要的环境适配单列；缺少匹配教程时，迁移配置标为迁移基线。
 - 路径、端口、挂载、运行时和设备选择的必要适配必须写入 正式报告，说明“官方值 → 本地值 → 原因”。除此之外，不擅自修改官方参数。
-- 将服务探活与问答验证分开：`/health`、模型列表等只证明服务端点在线，不能替代 `chat_test.sh` 的真实生成请求。`chat_test.sh` 优先复用精确检查点官方示例的接口、输入格式、提示词和采样参数；官方未给出时，沿用对应 example 的请求形式和提示词，只替换模型名、地址等本地必要值。不得为了方便断言而自行改成“只回复某个固定字符串”之类的新提示词。
+- 将服务探活与问答验证分开：`/health`、模型列表等只证明服务端点在线，不能替代 `chat_test.sh` 的真实生成请求。`chat_test.sh` 优先复用精确检查点官方示例的接口、输入格式、提示词和采样参数；官方未给出时，采用与该检查点输入格式兼容的框架示例，只替换模型名、地址等本地必要值。不得为了方便断言而自行改成“只回复某个固定字符串”之类的新提示词。
 - 请求接口必须与模型输入格式匹配。缺少 chat template 的检查点不能把聊天指令直接作为原始 `/v1/completions` 文本并据此判断问答正确；应使用检查点官方 encoding/模板方案，或精确官方文档提供的 completion 示例。成功标准至少包含 HTTP 成功、返回模型正确、生成内容非空且格式符合对应官方示例；不要把随机续写仅凭 HTTP 200 记为 chat test 成功。
 - Profiler/Nsys默认只采一个中间time窗口：预热2后持续最多C个在途，完成4×C正式请求后采capture_seconds（默认15秒），停止采集后继续完成至少C请求再结束负载；不固定N=5C，不采initial/after-prerun。可选最短预运行时间默认0秒。P/D步数仅事后统计，max_requests触顶即失败；single保留混合trace，PD并发控制P/D端点，默认不采Router GPU。
 - 命令因环境依赖缺失而失败时，立即向用户报告：发生在哪台机器/容器/本地环境、缺少哪个包或程序、它服务于哪个步骤、对当前任务的影响、失败证据，以及建议的安装方式或无安装替代方案。未得到用户明确同意前，不安装、升级或替换依赖；可继续不受影响的只读工作，但不得把替代检查表述为原校验已通过。
@@ -118,14 +120,18 @@ metadata:
 
 - 远端工程与本地交付分别满足project-contract；本地只创建实际产出的白名单条目，不预建空结果/分析/优化目录。
 - `experiment.toml` 只包含有设计/调优价值的参数，不写 IP、端口、SSH、容器名、文件路径、设备编号等运行布线；`experiment.env` 从它和官方命令生成，包含完整运行协议及首轮 prefix cache 状态，不留未解释的占位符。两者的重叠字段一致。
-- 生成 `experiment.toml` 时遵循 [用户设计表的生成样式](references/configuration.md#用户设计表的生成样式)：只记录当前阶段显式配置和实际已知的生效参数，按段对齐等号和值、对齐简短中文用途/来源注释，并说明设计表到运行配置的生效流程；模板和示例保持同样样式；模板/example是完整远端工程参考，不要求本地交付包含脚本。
+- 生成 `experiment.toml` 时遵循 [用户设计表的生成样式](references/configuration.md#用户设计表的生成样式)：只记录当前阶段显式配置和实际已知的生效参数，按段对齐等号和值、对齐简短中文用途/来源注释，并说明设计表到运行配置的生效流程；模板和示例保持同样样式；远端工程参考 scripts/templates/，不要求本地交付包含脚本。
 - 正式报告按`references/delivery-report.md`及统一`__TITLE__.md`模板组织，不再照搬历史双报告章节；仅保留已开展流程和实际结果/必要失败边界，不写时间流水或停止收尾。
 - `<title>.md`必须给完整实际执行代码、必要说明/结果与精简分析；源码按文件完整列出，再给调用/挂载命令，不把源码塞进巨大Shell生成块。第三方大文件可用完整确定性补丁及前后摘要重建，不省略新算子/辅助文件。详细规则及文档保留边界见交付报告规则。
 - 每版benchmark验收后立即在统一正式报告对应版本章节写入带版本标签的实际指标表、完整展开命令、成功数/token量、预计/实际耗时和结果位置；同步LOG与本轮计划/报告/索引后再汇报，不等联合调优结束。每轮调优在改动前写清`tuning/<study-id>/AUTOTUNING_PLAN.md`的配置/框架/算子具体策略、证据、风险、验收、阶段状态及相对上一轮的变化，详见`references/autotuning.md`。
-- 每轮调优收尾报告必须有逐档主目标/平均与尾延迟对比表、总体好坏与代价、三层原预期对照实测（局部与端到端分开，未消融不归因）及具体下一轮建议/判读/估时；不得事后编造预期增益或自动执行下一轮。结构见`references/autotuning.md`及两套计划/报告模板。
+- 每轮调优收尾报告必须有逐档主目标/平均与尾延迟对比表、总体好坏与代价、三层原预期对照实测（profiling 核对局部效果，关闭采集的联合压测验收整体收益，默认不追加逐项消融）及具体下一轮建议/判读/估时；不得事后编造预期增益；端到端任务按 goal 判定续轮，单阶段任务在授权边界结束。结构见`references/autotuning.md`及两套计划/报告模板。
 - 调优补采按study/版本隔离：baseline或candidates/<id>各有自己的profiling_results/{profiler,nsys}/C<C>/及ANALYSIS.md；新轮次新study目录，不覆盖原始根结果或旧版本。先核对实际加载版本，归属规则和回收参数见`references/autotuning.md`。
 - Profiler/Nsys 采集与分析保持独立：只有收到对应分析口令时才更新 `profiling_results/ANALYSIS.md`；没有 native `key_averages` 时仍可分析 trace，但要区分原始时间线证据与离线近似聚合；Nsys 数字结论必须来自 `nsight-systems` Skill 的报告证据。
 - 任何未完成项都明确标注原因和下一条可执行命令，不把“脚本已生成”表述为“服务已部署成功”。
+
+## 自动 RSI 与维护权限
+
+启动端到端实验时默认包含 RSI；按启动阶段一次对齐卡型、模型、框架、测试条件与四种停止模式，建立原生 goal。此时，[多轮优化和规则更新协议](references/auto-rsi.md)优先适用于本次授权范围内的续轮、长任务跟进、经验与正式规则更新。下列逐条审批规则和平台导航中的普通维护流程适用于其他任务。
 
 ## 打磨阶段的临时改进规则
 

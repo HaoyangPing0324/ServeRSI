@@ -92,6 +92,6 @@ GEMM、Attention、RoPE、量化、MoE、融合残差归一化等只是可能的
 
 ## 编辑与交付位置
 
-design直接在远端实验server/source_overrides的隔离版本编辑，execute现场验证，成功补丁由design在远端固化。本轮实际修改/新增的框架和算子源码按project-contract回收本地tuning/<study>/source/{framework,operators}供审阅，附experiment.toml和修改说明；未改动源码、基线全树及编译产物不回收；最终报告完整给出实际自定义源码/确定性补丁步骤，必要测试结果与设计表按交付白名单回收。不能为了新分工修改正在使用的只读挂载源文件。
+本地最终交付为一份 `<title>.md`、最终采用的 `experiment.toml`，以及 `source/framework/` 和 `source/operators/` 下实际新增或替换的文件。源码保留上游相对路径，版本、改动原因和验证结果写进正式报告。各轮证据留远端。
 
-实际被替换文件的修改前原件也要回收至tuning/<study>/baseline/source/{framework,operators}/，仅保留本轮涉及文件；原文件名和内部相对层级不变，修改版在source/对应位置。多候选共用同一真实基线时只存一份，基线不同则按候选隔离并说明。原件必须在修改前从实际运行版本冻结，不能事后猜造；新增文件没有原件，在修改说明中标为新增，不建空基线文件。
+修改前从运行版本冻结原件，在远端 baseline/source/ 保留原路径；新增文件在正式报告中注明。

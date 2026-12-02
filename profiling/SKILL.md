@@ -11,7 +11,7 @@ metadata:
 
 ## 默认：持续负载，一个连续时间窗口
 
-- profiler只采PyTorch；nsys只采Nsys；profiling依次分开运行两者，不同时打开，不自动分析。
+- 采集按目标硬件选择一个工具。NVIDIA 直接使用 Nsight Systems（nsys），其他平台使用 torch.profiler 及对应设备后端。目标版本缺少所需能力时报告缺口。 使用对应的 torch 或 nsys 参数启动采集，验收后按实际产物分析。
 - 确认结果属于普通实验还是明确study/baseline/candidate；不覆盖其他版本，见[调优归属](../references/autotuning.md)。
 - C为最大在途请求数。长度、数据、tokenizer和拓扑沿用验收后的实验。默认设计表为protocol="time"、prerun_completed_multiplier=4、postrun_completed_multiplier=1、prerun_seconds=0、capture_seconds=15、max_requests=100000；运行前展示实际值，用户或已有配置优先。时长是可修改的协议默认，不是自动探测稳态的结论。
 - 采集前结合已有同负载请求耗时及预热观测评估单次请求周期与窗口覆盖风险，尤其是C=1；预热耗时仅为估计，不保证窗口同时覆盖prefill与decode。窗口不足时在开始采集前说明风险并由用户明确选择，不能静默延长、改变请求调度或重采。实际缺覆盖须保留证据并报告，不得宣称完整。
@@ -59,6 +59,8 @@ profile_capture 链路最终以独立 Python 进程运行采集脚本（容器�
 
 ## Nsys
 
+服务包装、持续负载和 capture range 由本节维护。获得 .nsys-rep 后再打开[上游分析入口](nsight-systems/SKILL.md)，按 bootstrap、报告健康检查、窗口内事实与 recipes 的顺序核验。索引、配方和脚本随[上游清单](nsight-systems/manifest.json)整包维护，无需逐篇加载文档。
+
 - 仅在NVIDIA且目标版本支持时使用。各计算角色先以server/nsys_service.sh包装服务；single不传角色，PD分别传prefill/decode。这不是对普通服务的事后attach。
 - 设置所有参与角色相同的唯一NSYS_RUN_ID，并让client的PROFILE_RUN_DIR=/server/profiles/同一run；此路径是Linux容器内协议。旧服务冲突先按本实验对象规则处理，不能为采集擅自停他人服务。
 - client使用同样的time请求流，activities=["CUDA_PROFILER"]；通过框架原生cudaProfilerStart/Stop驱动capture range，不同时开启torch.profiler。
@@ -74,7 +76,9 @@ profile_capture 链路最终以独立 Python 进程运行采集脚本（容器�
 
 只有怀疑Router CPU、排队或转发瓶颈时，才经明确范围选择补采Router CPU时间线；CPU/Rust Router不能因为暴露HTTP就调用PyTorch start_profile，也不默认分配第三份GPU采集。GPU通信与传输的相关调用先看P/D时间线；网络吞吐、丢包、RDMA等需要专门指标，不把两份GPU trace称为完整网络抓包。
 
-## 回收、报告与边界
+## 按需导出与报告
+
+默认在远端验收、分析并封存。以下本地回收步骤仅在用户明确要求导出原始采集时执行。
 
 time布局为profiling_results/{profiler,nsys}/C<C>/capture/；single下为single/混合trace，PD下为prefill/、decode/角色trace。不把同一份single混合trace复制成P和D两份。保留workload.json、MANIFEST.md、每rank窗口摘要或Nsys报告索引及健康证据；来源、实际rank/设备、命令、时长与SHA-256入清单。
 
@@ -88,4 +92,6 @@ Ascend/torch_npu的`ascend_pt`原始结果是多rank深层目录，含`PROF_*/de
 
 ## 角色与干净交付
 
-采集脚本由design在远端工程编辑，execute运行、验收并封存；二级再按授权派analyze远端离线分析。design负责把本次完整原生产物和必要分析按project-contract白名单回收本地，不回收脚本、coordination或整个服务器历史profiles。collect_profiler_results.py是已支持格式的trace/窗口整理工具，不等于任何平台原生目录全量回收；需要完整原生目录时仍原样归档并验证后交付。最终报告由design统一更新，自定义实现仍完整嵌入Markdown。
+采集脚本由 design 远端维护，execute 验收，analyze 按授权分析。design 将证据位置和结论写进正式报告。
+
+维护此模块时参阅[目录边界](SCOPE.md)。

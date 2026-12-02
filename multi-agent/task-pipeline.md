@@ -1,14 +1,18 @@
 # 三层调度流水线与安全切换
 
-实验组合是task，部署/benchmark/采集/分析是phase，单角色可验收工作单元是stage；每次执行标明task/phase/stage/attempt。二级维护design/execute/analyze三个队列、依赖、忙闲及资源；不使用Python轮询、SQLite消息总线或新建独立会话。
+实验组合是task，部署/benchmark/采集/分析是phase，单角色可验收工作单元是stage；每次执行标明task/phase/stage/attempt。各 scheduler 维护 design/execute/predict 队列和资源。coordinator 把各卡已验收结果交给唯一 analyze 串行判读，将结论和候选分配回相应 scheduler；不使用Python轮询或 SQLite 消息总线。Codex / ChatGPT 的角色通过独立会话通信。
 
 | 前置完成 | 后继 |
 |---|---|
 | design远端最小脚本/配置冻结 | execute在无冲突的已预留资源启动 |
 | execute真实chat通过 | 用户已授权时才benchmark/采集 |
 | execute结果封存并验收 | 已授权时analyze远端分析，或design整理必要交付 |
+| design 冻结候选、执行路径与负载 | predict 在端到端测量前冻结 Uni³Sim 预测；analyze 结合微测与预测覆盖情况选择方向 |
+| 端到端测量验收 | predict 接收同条件指标校正，analyze 接收成功、失败或未定结论 |
 | analyze结果/结论就绪 | design更新报告及必要设计表，回收干净交付 |
-| analyze提出优化建议 | 用户已批准目标/范围/预算后才design候选 |
+| analyze提出优化建议 | 在既有授权和本轮预算内派 design 设计候选 |
+
+design 优先处理所有就绪任务。仅当设计队列清空且 execute 尚在验证前序候选时，可按该候选有效的假设起草后继，标明依赖版本及失效条件。草案不占测量资源、不发布为经验；有就绪任务立即让路，前序失败则丢弃或重新论证，通过后仍按正常候选验收。
 
 不要求design先完成整个实验全部脚本。execute压测时design可准备同实验隔离采集版本，execute采集时analyze可分析先前有效基线；不改活动文件，不争用测量资源。部署到真实chat的请求不提前准备benchmark/Profiler/Nsys。
 
@@ -16,4 +20,4 @@
 
 design暂停在文件/跨机同步/回收的安全边界，analyze保存未发布分析，execute测量与加载未必可无损暂停；无法立即切换回报pause_blocked及最近边界，不硬杀后声称测量有效。确需断点只在被暂停远端实验coordination/<task>/<role>.md保存当前标识、版本、已完成、下一步及实际作业/剩余资源，不自动复制本地。
 
-驻留服务继续占设备，execute确认真正释放后才更新预留。跨卡型共用设备/目录/端口，由一级协调各二级一致预留。恢复先核对真实后台与版本，重复/迟到消息不重复执行或覆盖新结果。无新事件保持安静，不循环询问三个角色是否完成。
+驻留服务继续占设备，execute确认真正释放后才更新预留。跨卡型共用设备/目录/端口，由一级协调各二级一致预留。恢复先核对真实后台与版本，重复/迟到消息不重复执行或覆盖新结果。无新事件保持安静，按角色完成事件推进。

@@ -162,7 +162,7 @@ SERVICE_ARGS=(
 PREFIX_CACHE_DISABLE_ARGS=(--disable-radix-cache)
 ```
 
-`SERVER_CONTAINER_ARGS` 和 `CLIENT_CONTAINER_ARGS` 必须把项目的 `experiment.env` 只读挂载为容器内 `/experiment.env`，并保持 example 的 `/server`、`/client` 挂载路径。容器运行时、设备参数和额外挂载只能来自官方教程或当前平台实际要求。
+`SERVER_CONTAINER_ARGS` 和 `CLIENT_CONTAINER_ARGS` 必须把项目的 `experiment.env` 只读挂载为容器内 `/experiment.env`，并保持模板的 `/server`、`/client` 挂载路径。容器运行时、设备参数和额外挂载只能来自官方教程或当前平台实际要求。
 
 若某个值含空格，它仍应是一个数组元素。只有在官方教程明确要求 shell 展开时才保留展开语法。
 

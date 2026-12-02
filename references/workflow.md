@@ -65,7 +65,7 @@ design在远端隔离副本修改，静态核验后指定冻结版本与角色�
    - 若日志在 CUDA Graph 捕获阶段报显存不足，先核对各设备总显存、失败时可用显存、失败分配大小和进程归属，根据实际缺口计算，不推荐固定目标值。统一字节单位，单卡当前分配缺口 `D=max(0,申请量-可用量)`；核实该框架版本的显存比例分母与预算方式后，若预算近似按总显存T线性变化，先算 `候选比例≈当前比例-D/T`，再在候选比例上额外减去 `0.01`（一个百分点，非相对下降1%）留作安全余量，即 `新比例≈当前比例-D/T-0.01`。若配置只保留两位小数，向下取整，不能向上舍入削减余量；多卡按各卡计算，以约束最紧、要求比例最低的设备为准。这是“按缺口计算后再下降一个点”，不是每次从当前值固定减0.01。单次OOM仅给出当前分配缺口下限，后续Graph捕获仍可能需要更多显存；该余量和计算值不保证成功，也不能将缓存预算变化直接当作等量可用显存。无法确认预算关系时明确不确定性，提出试验方案，不伪造精确计算结论。用户已授权启动并遇错修正时，可在既有资源及固定工作负载范围内据此调整重试，不逐次询问；不得改用户固定约束或处理他人进程，只有超出授权或无法满足目标负载时询问。正式报告和日志记录原值、各次新值、缺口计算、额外0.01余量、取整方式及验证结果。
 4. 分两层验证服务，不混用判据：
    - 在线探活：检查健康端点和模型列表，只判断路由、端口、worker 注册和模型暴露是否正常。
-   - 问答验证：进入 client 容器执行 `chat_test.sh`，发起一次真实生成请求。优先逐项复用精确检查点官方示例的 endpoint、输入格式、提示词和采样参数；精确官方资料没有问答示例时，复用对应 example 的请求和提示词（例如参考脚本中的 `Hello`），仅适配服务地址与模型名。不要另造 `Reply with exactly: ONLINE` 一类提示词来代替参考问答。
+   - 问答验证：进入 client 容器执行 `chat_test.sh`，发起一次真实生成请求。优先逐项复用精确检查点官方示例的 endpoint、输入格式、提示词和采样参数；精确官方资料没有问答示例时，采用与检查点输入格式兼容的框架示例请求，仅适配服务地址与模型名。不要另造 `Reply with exactly: ONLINE` 一类提示词来代替参考问答。
 5. 生成 `chat_test.sh` 前确认模型输入约定。模型具有官方 chat template 时使用与官方示例一致的 `/v1/chat/completions` 请求；没有 chat template 时，先读取检查点附带的 encoding/README 或模型卡，按其官方编码方式构造输入，或者使用其官方 completion 示例。不得把 chat 风格指令直接放入未编码的 `/v1/completions`，也不得把这种请求产生的随机续写仅凭 HTTP 200 判为 chat test 成功。
    endpoint 和输入格式按以下证据顺序确定，不能根据模型名称或另一个模型的脚本猜测：
    1. 精确检查点针对当前框架/版本给出的官方服务请求示例；有示例时沿用其 endpoint、字段和编码方式。
@@ -87,15 +87,15 @@ design在远端隔离副本修改，静态核验后指定冻结版本与角色�
 
 ## 6. Profiling
 
-顺序与示例保持一致：PyTorch Profiler → Nsys 启动 → workload 采集 → Nsys 统计/报告。
+根据目标平台选择采集路径。NVIDIA 先用 Nsys 包装服务，再启动负载并验收报告。
 
 - 使用当前模板的后台PID、exitcode、time控制与验收实现；示例历史记录不决定当前默认协议。
 - 默认走无Hook原生连续采集；核实精确版本接口，不兼容时报告，获准后再做最小适配。
 - 每个 TP rank 必须有窗口摘要；期望 rank 数来自 `PROFILE_TP_SIZE`，不能硬编码为 8。
 - time本地结果按工具/C<C>/capture/下single混合时间线或prefill/decode角色组织，历史steps布局保留。
-- “profiler”只执行 PyTorch Profiler；“nsys”只执行 Nsys；只有“profiling”才依次执行两者。每次采集使用唯一 run id，不能把旧产物混入本轮验收。
-- PyTorch Profiler 完成后，在每台参与角色的节点验证其期望 TP rank 与角色窗口摘要，再由design按交付白名单把本轮必要的 `*.trace.json.gz`、窗口摘要、workload 参数、benchmark 原始输出和日志复制回本地 `profiling_results/profiler/C<C>/`；只有本轮启用 native `key_averages` 时才要求并回收对应算子表。多机角色按主机或角色保留子目录，避免同名覆盖。只有本地文件数量、大小和远端一致且必要摘要校验通过，才算“profiler”完成。
-- Nsys 完成后，把每个参与角色本轮生成的 `.nsys-rep`、采集日志和 workload 元数据复制到本地 `profiling_results/nsys/C<C>/`，同样按主机或角色隔离并核对文件。生成 stats 不替代保留原始 `.nsys-rep`。
+- 采集按目标硬件选择一个工具。NVIDIA 直接使用 Nsight Systems（nsys），其他平台使用 torch.profiler 及对应设备后端。目标版本缺少所需能力时报告缺口。 每次采集使用唯一 run id。
+- PyTorch 路径在各参与节点核对角色、rank、设备事件、原生 trace 与窗口摘要；开启 native key_averages 时验收算子表。
+- Nsys 路径在远端按角色封存 .nsys-rep、日志及负载元数据，按采集规范验证报告。
 - 采集完成回复先说明实际负载、持续时间、角色控制时差、实际请求数、阶段覆盖与batch，再列核心文件；不把配置时长或计划步数当实测。
 
 正式交付只维护`<title>.md`，完整遵循[报告规则](delivery-report.md)：启动服务→Baseline压测→Profiling→真实优化轮次；chat为启动服务子节，PyTorch/Nsys为Profiling子节。源码按文件完整展示，再给独立调用；所有命令从实际版本展开。详细分析与计划/轮次报告保留，不把它们全部并入正文。历史双报告不再是新工程的格式真源。
@@ -107,7 +107,7 @@ design在远端隔离副本修改，静态核验后指定冻结版本与角色�
 - 在 `profiling_results/ANALYSIS.md` 中区分事实、推断和待验证项；每个数字注明来源文件或命令。
 - “分析 profiler 结果”只读取已有 PyTorch trace、窗口摘要以及本轮实际存在的 key averages，生成或更新 `ANALYSIS.md` 的 PyTorch Profiler 部分，不启动新采集。没有 native key averages 不阻塞分析；需要算子聚合时只能给出明确标记为离线近似口径的统计，不能冒充 PyTorch 原生表。
 - “分析 nsys 结果”必须先加载 `profiling/nsight-systems/SKILL.md`，对已有 `.nsys-rep` 完成其 bootstrap、facts/recipes 和证据流程，再生成或更新 `ANALYSIS.md` 的 Nsys 部分；不能只看 `*.stats.csv`。
-- “分析瓶颈/分析 profiling 结果”按 PyTorch Profiler → Nsys 的顺序执行上述两种分析，并增加综合瓶颈部分；保留已有其他部分，不覆盖历史证据。
+- 根据已有 trace 或 .nsys-rep 进入对应分析流程，保留原有证据。
 
 ## 8. 项目暂停或结束
 

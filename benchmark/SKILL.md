@@ -56,4 +56,6 @@ metadata:
 
 ## 远端执行与本地结果
 
-脚本/内部配置在远端由design维护、execute运行，真实结果需要分析时由二级派analyze。指标、实际负载与结论由design及时完整写进最终报告并回收报告；原始JSON/JSONL、计算证据和逐请求日志默认留远端，不额外创建本地results/或交付索引。仅用户明确需要原始数据/本地复算时再回收。不要为交付benchmark把整个client目录带回本地。
+脚本/内部配置在远端由design维护、execute运行，真实结果需要分析时由 scheduler 经 coordinator 交共享 analyze。指标、实际负载与结论由design及时完整写进最终报告并回收报告；原始JSON/JSONL、计算证据和逐请求日志默认留远端，不额外创建本地results/或交付索引。仅用户明确需要原始数据/本地复算时再回收。不要为交付benchmark把整个client目录带回本地。
+
+维护此模块时参阅[目录边界](SCOPE.md)。

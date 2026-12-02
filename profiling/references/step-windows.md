@@ -9,7 +9,7 @@
 ## 参数与口令
 
 - 采集前确认结果归属：普通实验沿用根profiling_results/；调优补采须绑定明确study与baseline/candidate版本，并核对实际加载配置/源码，产物与分析放该版本的profiling_results/。不按最近目录猜选，不覆盖原基线，具体见`../references/autotuning.md`的“轮次、版本与新增Profiling的归属”。
-- profiler只运行PyTorch Profiler；nsys只运行Nsight Systems；profiling依次完成两者，不自动分析。
+- 采集按目标硬件选择一个工具。NVIDIA 直接使用 Nsight Systems（nsys），其他平台使用 torch.profiler 及对应设备后端。目标版本缺少所需能力时报告缺口。
 - 每次只确认C：客户端最大在途请求数，正整数。K内部固定5，正式请求总数N=5×C，不包含2个预热请求；不再询问K。
 - 用户已给C时不重复询问。ISL/OSL、数据、tokenizer、拓扑沿用校验后的实验配置；缺失或冲突时询问。
 - 默认双窗口：initial在2个预热请求完成后、正式请求开始前布置；after-prerun在完成4×C个正式请求后触发。每窗口prefill采4个scheduler step，decode采128个scheduler step，均不是token数。

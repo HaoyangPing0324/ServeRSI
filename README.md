@@ -1,108 +1,110 @@
-<p align="center">
-  <img src="assets/wordmark.png" width="430" alt="BenchToTune">
-</p>
-<h1 align="center">从推理压测到性能优化</h1>
-<p align="center">
-  <strong>面向 AI Agent 的大模型推理实验工具包：部署服务、测量基线、定位瓶颈，并在相同负载下验证优化收益。</strong>
-</p>
-<p align="center">
-  An agent toolkit for reproducible LLM serving experiments.<br>
-  Deploy a service, measure a baseline, trace bottlenecks, and verify improvements under the same workload.
-</p>
-<p align="center">
-  <a href="#快速开始"><img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&amp;logoColor=white"></a>
-  <a href="#框架与硬件"><img alt="SGLang and vLLM" src="https://img.shields.io/badge/Serving-SGLang%20%7C%20vLLM-543050"></a>
-  <a href="platforms/README.md"><img alt="8 platform guides" src="https://img.shields.io/badge/Platform%20guides-8-D56347"></a>
-</p>
-<p align="center">
-  <a href="#快速开始">快速开始</a> · <a href="#实验流程">实验流程</a> ·
-  <a href="#多任务调度">多任务调度</a> · <a href="#项目结构">项目结构</a> · <a href="#框架与硬件">框架与硬件</a>
-</p>
+<p align="center"><img src="assets/wordmark.png" width="390" alt="BenchToTune"></p>
 
-BenchToTune 把硬件、模型、框架和部署方式相同的一组测量放在一个实验目录。多种卡型可以同时开工。你可以走完整流程，也可以只部署服务、只跑压测，或直接分析已有 trace。
+# BenchToTune · 推理服务压测与调优
+
+BenchToTune 是面向 **SGLang 和 vLLM** 的推理实验 skill。给它实验环境和停止条件，它会部署服务、测量基线、定位瓶颈，先小测候选改动，再用同一负载验证端到端收益。最终交付一份可复现的报告、采用的配置和实际替换的源码。
+
+[快速开始](#快速开始) · [实验流程](#实验流程) · [角色与会话](#角色与会话) · [结果与交付](#结果与交付) · [项目导航](#项目导航) · [参考资料](#参考资料)
 
 ## 快速开始
 
-**1. 安装一次。** 把下面这句话发给 Codex：
+**首次安装**，把下面这句话发给 Codex：
 
 ```text
 $skill-installer 请把 https://github.com/HaoyangPing0324/BenchToTune 仓库根目录的 skill 安装为用户级 skill，名称为 bench-to-tune。
 ```
 
-**2. 在自己的工作区使用。** 用 Codex 打开你要存放实验的工作区，发一条消息：
+**启动实验**，在实验工作区告诉 Codex：
 
 ```text
-$bench-to-tune 帮我部署 Qwen3-8B，再跑个压测。
+$bench-to-tune 启动这个实验，优化 3 轮。
 ```
 
-Skill 会询问缺少的卡型、框架或部署方式，按需在当前工作区创建主机清单 `servers.toml`，并在实验子目录创建、预填 `environment.toml`。点开它给出的文件链接补全配置，回复「已填好」，即可继续部署和压测。
+首次运行时，AI 先读取已有配置，再集中询问缺项：卡型与卡数、模型与精度、框架与部署方式、测试负载和停止条件。**模型并行和请求并发分别填写**：例如 TP=4 表示一次张量并行使用 4 张卡，C=8 表示压测最多保持 8 个请求在途。已有实验复用配置；新实验从工作区的 `servers.toml` 预填实验目录下的 `environment.toml`。信息齐备后，协调会话创建实验 goal，跟进到交付。[配置说明](references/configuration.md)
+
+| 你给的停止条件 | 何时收尾 |
+|---|---|
+| 优化 3 轮 | 封存第 3 轮后，交付最佳合格版本。 |
+| 同负载输出吞吐提高 10% | 端到端实测达标，且正确性、延迟等约束均通过。 |
+| 最多 3 轮，达标可提前停 | 达标或满 3 轮，任一成立。 |
+| 至少 3 轮，并且吞吐提高 10% | 两项均成立。已有资源硬上限先到时，保留最佳版本并说明未满足项。 |
+
+基线、断线恢复和同一次试验的重试都不占新轮次。也可以单独要求“只部署并验证一次对话”“只跑压测”或“分析已有 trace”，完成所选阶段即交付。[停止条件与计轮](references/auto-rsi.md) · [单阶段口令](references/task-contract.md)
 
 ## 实验流程
 
-| 阶段 | Agent 做什么 | 你能看到什么 |
+| 阶段 | 做什么 | 如何判断结果 |
 |---|---|---|
-| 部署 | 按目标版本的官方教程和配置启动服务 | 基线配置、启动命令和真实生成结果 |
-| 压测 | 首轮统一关闭 prefix cache 后测基线，其余性能设置沿用官方值 | 每档请求成功数、token 吞吐、首 token 延迟和逐 token 延迟 |
-| 采集 | 在持续负载中采集 PyTorch trace；支持的 NVIDIA 环境可采 Nsight Systems | 按 rank 验收的时间线；PD 部署分别保留 prefill、decode 两个角色的结果 |
-| 分析 | 检查热点 kernel、计算与通信重叠、融合机会，再沿时间线核对谁在等待 | 可定位到具体窗口的瓶颈证据，以及值得验证的候选 |
-| 优化 | 有可比基线后，检索官方和社区优化，验证候选正确性，再用原负载复测 | 基线与候选逐档对照，说明收益、代价和适用条件 |
+| 部署与基线 | 按目标平台和框架版本启动服务，发起真实生成请求。首次基线关闭 prefix cache，默认测请求并发 1、2、4、8、16、32。 | 记录输入、输出、成功请求数、实际 token 数、吞吐和延迟。 |
+| Profiling | NVIDIA 直接采 **Nsight Systems**；其他平台走 **torch.profiler 及对应设备后端**。P/D 分离部署分别采集 prefill 和 decode。 | 逐角色、逐 rank 验收窗口，分析计算、通信与主机等待在请求关键路径上暴露了多久。 |
+| 设计与小测 | 针对瓶颈提出配置、框架或算子改动。算子使用真实 shape、dtype 和分派路径对照；框架可回放调度或迭代；耦合参数使用能触发差异的最小服务片段。 | 先通过正确性检查，再确认局部收益超过测量波动。 |
+| 预测与端到端复测 | 对可建模的候选冻结 Uni³Sim 预测。结合微测和预测误差挑选方案，默认复测并发 1、8、32，与基线同档比较。 | 固定输入、计时和计数口径，核对成功数和 token 量，观察吞吐、首 token 延迟（TTFT）、逐 token 耗时（TPOT）及尾延迟。 |
+| 经验回流（RSI） | 每轮登记成功、失败和证据不足的结论，通知可迁移的任务。可复核经验经回归后更新对应 skill 规则。 | 按启动时的 goal 决定是否续轮；保留证据、适用条件和最终采用的版本。 |
 
-[压测协议](benchmark/SKILL.md) · [采集协议](profiling/SKILL.md) · [离线 trace 分析](profiling/torch-triage/README.md) · [联合调优](references/autotuning.md)
+### 多项改动一起上线，怎样判断效果？
 
-### 一轮调优怎样做决定
+比较基线和联合候选的同负载 profiling 窗口，逐项检查预期变化。例如算子优化看相同 shape 下的 kernel 耗时，框架优化看调度空泡，通信优化看请求关键路径上的未重叠等待。报告分别记录局部改善、退化或证据不足。
 
-假设 decode 变慢，agent 先从请求时间线定位等待发生在哪个 rank、哪个并发档。若耗时集中在专家通信，就按实际消息大小、互联和权重格式查找平台通信库、框架补丁与融合算子。估算收益时只计关键路径上暴露的等待时间。
+每个入围联合方案只跑一套关闭采集的端到端压测，按档位报告实际吞吐和延迟变化。多项改动作用于同一段等待时，关联到同一份证据；默认不为拆分贡献追加实机消融。[联合效果验收](references/autotuning.md#联合方案的效果验收)
 
-一次服务压测或采集可能耗时数十分钟。BenchToTune 允许将调度参数、通信后端、框架补丁和算子组成**一个联合候选**。默认从完整基线提取并发 1、8、32 三档，用同一套候选压测同时观察吞吐、首 token 延迟、逐 token 延迟和尾延迟。每项改动可追溯，收益按整个候选报告。
+**预测如何纠正？** 压测前保存原始预测；压测后以同卡型、框架、拓扑和负载下的实测反馈校正后续估计。正常压测即可积累反馈。上游未建模的硬件或算子路径保留为未知，仍可依据实际微测进入端到端验证。[预测命令与反馈口径](references/prediction.md)
 
-| 实验问题 | 到哪里看 |
-|---|---|
-| 服务实际按什么配置运行？ | 实验目录的 `experiment.toml` 保存设计参数，`experiment.env` 与服务启动记录还原实际命令。 |
-| 哪些改动允许尝试，什么结果算通过？ | 本轮 `AUTOTUNING_PLAN.md` 写明主目标、质量与延迟约束、允许改动及预算。 |
-| 如何知道提速来自同一套评测？ | 压测前比对固定输入、计时和计数代码的指纹；压测后逐档核对成功率和实际 token 量。有重复基线时，同时报告波动范围。 |
+## 角色与会话
 
-[联合调优协议](references/autotuning.md) · [上游实现索引](references/optimization-sources.md)
+全项目共用一个 `analyze`，负责跨任务查重、归因和迁移；每种精确卡型各有一组设计、执行和预测角色，可并行开展不同方向的试验。下图中的卡型组按实际卡型重复。
 
-## 多任务调度
-
-主协调者（coordinator）按精确卡型分派实验，再汇总各组结果。图中 A、B、C 是任务，α、β 是卡型。A 和 B 共用 α 的 scheduler，即使模型不同或分布在多台同型号机器上。每个 scheduler 管理设计（design）、执行（execute）、分析（analyze）三个角色及各自的队列。
-
-![任务 A 和 B 汇入卡型 α，C 汇入卡型 β；下方时间线展示设计、压测和结果分析如何交错执行](assets/multi-agent-scheduling.png)
-
-沿时间线看：T2 时，execute 压测 A，design 同时为 B 准备隔离配置。到 T3，A 的结果已验收，analyze 可以按授权分析 A；若 B 的配置就绪且资源已预留，execute 就可以开始压测 B。各阶段可按任务需要单独执行。[角色分工](multi-agent/README.md) · [调度规则](multi-agent/task-pipeline.md)
-
-## 项目结构
-
-```text
-BenchToTune/
-├── SKILL.md             # 按任务选择部署、压测或调优流程
-├── AGENTS.md            # Codex 等 agent 的工作区入口
-├── CLAUDE.md            # Claude Code 的工作区入口
-├── agents/              # Codex skill 元数据
-├── servers.toml         # 工作区主机清单模板
-├── environment.toml     # 单个实验的环境配置模板
-├── platforms/           # 各硬件平台的官方资料与实测经验
-├── benchmark/           # 压测负载、指标与执行规则
-├── profiling/           # 性能采集与 trace 分析
-├── references/          # 部署、调优、上游实现检索与报告规范
-├── multi-agent/         # 多环境并行实验的角色与分工
-├── scripts/             # 实验工程生成、校验和结果比较
-│   ├── templates/       # 单服务与 PD 分离实验模板
-│   └── tests/           # 离线测试
-├── example/             # 实验示例与报告
-└── assets/              # 项目 Logo 和图标
+```mermaid
+flowchart TD
+    C["coordinator · 用户交互、goal、跨卡分派"]
+    A["analyze · 共享分析、候选查重与结果回流"]
+    S["scheduler · 每卡型一个，安排资源与任务"]
+    C <-->|证据摘要与候选建议| A
+    C <-->|派工与验收结果| S
+    S --- D["design · 配置、源码、报告"]
+    S --- E["execute · 小测、服务压测与验收"]
+    S --- P["predict · CPU 仿真与误差校正"]
 ```
 
-## 框架与硬件
+Codex 为每个角色绑定一个独立、可恢复的会话，只下发该角色的指引、阶段输入和相邻会话地址。ChatGPT 端需要能定向投递并取回结果的会话工具或获授权桥接端。压测 A 时，design 优先处理已就绪的 B；只有设计队列清空才投机起草依赖 A 的后继。[角色权限](multi-agent/README.md) · [独立会话通信](multi-agent/codex-chatgpt-sessions.md) · [调度与恢复](multi-agent/task-pipeline.md)
 
-主要推理框架为 **SGLang、vLLM**。[平台指南](platforms/README.md)收录了 NVIDIA、Ascend、AMD、Moore Threads、Intel XPU、Google TPU、Apple Metal 和 CPU 的部署资料。
+## 结果与交付
+
+每个实验使用 `<hardware>/<model>/<framework>/<deployment>/` 标识。本地查看以下结果：
+
+```text
+<title>.md               最终报告，含实际命令、结果、对比和结论
+experiment.toml          最终采用的设计参数
+source/framework/        实际替换的框架文件，按需交付
+source/operators/        实际新增或替换的算子，按需交付
+```
+
+启动用的 `environment.toml` 属于工作配置。运行脚本、内部 `experiment.env`、trace、逐请求数据、候选版本和构建产物默认留在远端；需要复算或查看原始时间线时可指定导出。[匿名报告示例](example/demo-card/demo-model/demo-framework/demo-mode/demo-card_demo-model_demo-framework_demo-mode.md) · [正式报告模板与写作规则](references/delivery-report.md) · [交付边界](references/project-contract.md)
+
+## 项目导航
+
+| 你要做什么 | 从哪里开始 |
+|---|---|
+| 运行或续接一个实验 | [主 skill](SKILL.md) · [配置](references/configuration.md) · [执行流程](references/workflow.md) |
+| 查硬件与框架资料 | [平台索引](platforms/README.md)，覆盖 NVIDIA、Ascend、AMD、Moore Threads、Intel XPU、TPU、Apple Metal 和 CPU；按目标版本核实能力 |
+| 运行 benchmark 或采集时间线 | [压测](benchmark/SKILL.md) · [profiling](profiling/SKILL.md) |
+| 分析已有数据 | [瓶颈判读](references/analysis-report.md) · [PyTorch 离线分析](profiling/torch-triage/README.md) · [Nsys 报告分析](profiling/nsight-systems/SKILL.md) |
+| 维护模板或工具 | [远端执行模板](scripts/templates/) · [生成与校验脚本](scripts/) · [离线测试](scripts/tests/) |
 
 ## 参考资料
+
+- 对受支持的硬件和执行路径运行 CPU 仿真，保留原始预测、候选排序和实测校正。[Uni³Sim](https://github.com/thu-nics/uni3sim)
+- CUDA 算子的任务定义、正确性对照、微测与晋级方法。[Kernel Design Agents](https://github.com/NVlabs/kda)
+- 推理优化和知识改进的双循环，以及可复核的成功与失败记录。[InferRSI](https://github.com/InferMatrixLab/InferRSI)
+- 设计队列空闲时起草依赖前序结果的候选，待验证后再决定采用。[SpecRSI](https://arxiv.org/abs/2610.16491v2)
+- 用固定任务、正确性门槛和实际结果检验优化能力，供 skill 行为回归参考。[Φ-Bench](https://arxiv.org/abs/2609.10226)
+
+<details>
+<summary>更多框架、硬件、性能工具与上游实现</summary>
 
 ### 平台与框架 Skills
 
 - [SGLang · LLM Torch Profiler Analysis](https://github.com/sgl-project/sglang/tree/27997a872f3d49f724b519157d4c0b8e48346b5a/.agents/skills/llm-torch-profiler-analysis) — 复用 kernel 归因、重叠和融合分析代码，适配为本项目的离线三表分析器。[第三方声明](THIRD_PARTY_NOTICES.txt)
-- [NVIDIA · Nsight Systems 分析 skill](profiling/nsight-systems/SKILL.md) — 随项目内置，用于核验和分析 `.nsys-rep` 报告。
+- [NVIDIA · Nsight Systems 分析 skill](profiling/nsight-systems/SKILL.md) — 完整保留上游脚本、索引与文档清单，仅在 NVIDIA 报告验收及分析阶段加载，用于核验和分析 `.nsys-rep` 报告。
 - [昇腾 MindStudio-Agent](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md) — 采用先定位慢 rank、再区分通信等待与计算耗时的流程。
 - [AMD Magpie](https://github.com/amd/skills/blob/6c17cc32376b5ea75eb867e8e92901d3a18aeef8/skills/magpie-kernel-evaluator/SKILL.md) — 从推理 trace 定位热点，验证候选算子，再回到服务复测。
 - [Intel Skills](https://github.com/intel/skills) — 按框架选择 XPU 采集与压测工具，按核数对比 Linux CPU 热点。
@@ -142,4 +144,4 @@ BenchToTune/
 - 平台适配 · [MUSA 框架与模型 recipe](platforms/moore/sources.md) · [TPU Inference](https://github.com/vllm-project/tpu-inference) · [MLX LM](https://github.com/ml-explore/mlx-lm)
 - BenchToTune 调优流程 · [选择与验证方法](references/optimization-sources.md)
 
-<p align="center"><a href="#快速开始"><img src="assets/icon.png" width="30" alt="返回快速开始"></a></p>
+</details>
