@@ -1,11 +1,11 @@
 ---
-name: bench-to-tune
-description: Deploy, benchmark, profile, and optimize LLM inference services such as vLLM and SGLang. Analyze existing traces, investigate bottlenecks, and compare tuning candidates against a measured baseline.
+name: serve-rsi
+description: Deploy, benchmark, profile, and optimize LLM inference services such as vLLM and SGLang. Coordinate parallel tuning tasks, rank proposals with Uni³Sim, and refine optimization rules and predictions from measured feedback. Analyze existing traces and bottlenecks.
 metadata:
   short-description: 推理服务部署、压测、性能分析与调优
 ---
 
-# BenchToTune
+# ServeRSI
 
 把一次任务交付为可复现的实验目录，而不是一组临时命令。有精确官方教程时以其为参数真源；缺少时遵循迁移部署规则，以目标模型和平台的已核实事实约束候选。以`scripts/templates/`为当前执行协议的维护源；`example/`仅示范本地最终交付结构，不作为新任务配置或成功证据。
 
@@ -31,7 +31,7 @@ metadata:
 | 对服务压测 | [压测规则](benchmark/SKILL.md) |
 | 采集性能数据 | 采集按目标硬件选择一个工具。NVIDIA 直接使用 Nsight Systems（nsys），其他平台使用 torch.profiler 及对应设备后端。目标版本缺少所需能力时报告缺口。见[采集规则](profiling/SKILL.md)。 |
 | 分析已有文件 | PyTorch GPU trace 走[离线分析器](profiling/torch-triage/README.md)，`.nsys-rep` 走[内置 Nsight Systems skill](profiling/nsight-systems/SKILL.md)，Ascend 原始 PROF 走[昇腾平台入口](platforms/ascend/sources.md)。结论按[分析规范](references/analysis-report.md)整理；缺少上下文时只补问影响判读的框架、角色或窗口。 |
-| 优化性能 | [联合调优](references/autotuning.md)。AI 根据任务和可比基线确定目标、范围与有限预算，再查官方及社区实现、验证正确性、用原负载复测。涉及替换源码时加载[隔离覆盖规则](references/source-overrides.md)。 |
+| 优化性能 | [联合调优](references/autotuning.md)。并行任务认领不同方向，每个任务首轮仿真 6 项，只实测第 1 名；续轮将第 2、3 名与 4 个新方案重新仿真。见[预测命令](references/prediction.md)。涉及替换源码时加载[隔离覆盖规则](references/source-overrides.md)。 |
 
 ## 首次启动：确认实验身份和测试条件
 

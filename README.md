@@ -1,8 +1,8 @@
-<p align="center"><img src="assets/wordmark.png" width="390" alt="BenchToTune"></p>
+<p align="center"><img src="assets/wordmark.png" width="390" alt="ServeRSI"></p>
 
-# BenchToTune · 推理服务压测与调优
+# ServeRSI · 多智能体推理服务调优
 
-BenchToTune 是面向 **SGLang 和 vLLM** 的推理实验 skill。给它实验环境和停止条件，它会部署服务、测量基线、定位瓶颈，先小测候选改动，再用同一负载验证端到端收益。最终交付一份可复现的报告、采用的配置和实际替换的源码。
+ServeRSI 面向 **SGLang 和 vLLM** 编排多智能体推理实验。不同任务并行探索不同优化方向，使用 Uni³Sim 筛选方案，再用真机验证。每轮实测用于校正后续预测，并把可复验的优化经验传给其他任务。最终交付一份可复现的报告、采用的配置和实际替换的源码。
 
 [快速开始](#快速开始) · [实验流程](#实验流程) · [角色与会话](#角色与会话) · [结果与交付](#结果与交付) · [项目结构](#项目结构) · [项目导航](#项目导航) · [参考资料](#参考资料)
 
@@ -11,13 +11,13 @@ BenchToTune 是面向 **SGLang 和 vLLM** 的推理实验 skill。给它实验�
 **首次安装**，把下面这句话发给 Codex：
 
 ```text
-$skill-installer 请把 https://github.com/HaoyangPing0324/BenchToTune 仓库根目录的 skill 安装为用户级 skill，名称为 bench-to-tune。
+$skill-installer 请把 https://github.com/HaoyangPing0324/ServeRSI 仓库根目录的 skill 安装为用户级 skill，名称为 serve-rsi。
 ```
 
 **启动实验**，在实验工作区告诉 Codex：
 
 ```text
-$bench-to-tune 启动这个实验，优化 3 轮。
+$serve-rsi 启动这个实验，优化 3 轮。
 ```
 
 首次运行时，AI 先读取已有配置，再集中询问缺项：卡型与卡数、模型与精度、框架与部署方式、测试负载和停止条件。**模型并行和请求并发分别填写**：例如 TP=4 表示一次张量并行使用 4 张卡，C=8 表示压测最多保持 8 个请求在途。已有实验复用配置；新实验从工作区的 `servers.toml` 预填实验目录下的 `environment.toml`。信息齐备后，协调会话创建实验 goal，跟进到交付。[配置说明](references/configuration.md)
@@ -38,16 +38,20 @@ $bench-to-tune 启动这个实验，优化 3 轮。
 | 部署与基线 | 按目标平台和框架版本启动服务，发起真实生成请求。首次基线关闭 prefix cache，默认测请求并发 1、2、4、8、16、32。 | 记录输入、输出、成功请求数、实际 token 数、吞吐和延迟。 |
 | Profiling | NVIDIA 直接采 **Nsight Systems**；其他平台走 **torch.profiler 及对应设备后端**。P/D 分离部署分别采集 prefill 和 decode。 | 逐角色、逐 rank 验收窗口，分析计算、通信与主机等待在请求关键路径上暴露了多久。 |
 | 设计与小测 | 针对瓶颈提出配置、框架或算子改动。算子使用真实 shape、dtype 和分派路径对照；框架可回放调度或迭代；耦合参数使用能触发差异的最小服务片段。 | 先通过正确性检查，再确认局部收益超过测量波动。 |
-| 预测与端到端复测 | 对可建模的候选冻结 Uni³Sim 预测。结合微测和预测误差挑选方案，默认复测并发 1、8、32，与基线同档比较。 | 固定输入、计时和计数口径，核对成功数和 token 量，观察吞吐、首 token 延迟（TTFT）、逐 token 耗时（TPOT）及尾延迟。 |
+| 预测与端到端复测 | 对可建模的候选冻结 Uni³Sim 预测。按校正预测选出 Top 3，只将第 1 名送测，默认复测并发 1、8、32，与基线同档比较。 | 固定输入、计时和计数口径，核对成功数和 token 量，观察吞吐、首 token 延迟（TTFT）、逐 token 耗时（TPOT）及尾延迟。 |
 | 经验回流（RSI） | 每轮登记成功、失败和证据不足的结论，通知可迁移的任务。可复核经验经回归后更新对应 skill 规则。 | 按启动时的 goal 决定是否续轮；保留证据、适用条件和最终采用的版本。 |
+
+### 每轮怎样从 6 个方案选出 1 个真机验证？
+
+并行任务先认领不同的探索方向，例如一组研究专家通信，另一组研究调度空泡。每个任务独立排名，首轮提出同一方向下的 6 个不同方案，按预先选定的负载与主指标运行 Uni³Sim。只对预测第 1 名执行同负载端到端验证。第 2、3 名保留冻结版本，第 4 至 6 名淘汰。下一轮用这 2 个未实测方案和 4 个新方案重新仿真、排名。只有实测满足正确性与性能约束，才采用新版本。达到启动时约定的停止条件即可收尾。[轮次命令与恢复](references/prediction.md)
 
 ### 多项改动一起上线，怎样判断效果？
 
 比较基线和联合候选的同负载 profiling 窗口，逐项检查预期变化。例如算子优化看相同 shape 下的 kernel 耗时，框架优化看调度空泡，通信优化看请求关键路径上的未重叠等待。报告分别记录局部改善、退化或证据不足。
 
-每个入围联合方案只跑一套关闭采集的端到端压测，按档位报告实际吞吐和延迟变化。多项改动作用于同一段等待时，关联到同一份证据；默认不为拆分贡献追加实机消融。[联合效果验收](references/autotuning.md#联合方案的效果验收)
+每轮预测第 1 名只跑一套关闭采集的端到端压测，按档位报告实际吞吐和延迟变化。多项改动作用于同一段等待时，关联到同一份证据；默认不为拆分贡献追加实机消融。[联合效果验收](references/autotuning.md#联合方案的效果验收)
 
-**预测如何纠正？** 压测前保存原始预测；压测后以同卡型、框架、拓扑和负载下的实测反馈校正后续估计。正常压测即可积累反馈。上游未建模的硬件或算子路径保留为未知，仍可依据实际微测进入端到端验证。[预测命令与反馈口径](references/prediction.md)
+**预测如何纠正？** 压测前保存原始预测；压测后以同卡型、框架、拓扑和负载下的实测反馈校正后续估计。正常压测即可积累反馈。无法建模的路径单列为覆盖缺口，修正映射或补充可建模方案后再排满 6 项。[预测命令与反馈口径](references/prediction.md)
 
 ## 角色与会话
 
@@ -83,7 +87,7 @@ source/operators/        实际新增或替换的算子，按需交付
 ## 项目结构
 
 ```text
-BenchToTune/
+ServeRSI/
 ├── SKILL.md                   # 主入口：按任务加载部署、压测、分析或调优规则
 ├── AGENTS.md / CLAUDE.md      # Codex、Claude Code 等客户端的工作区入口
 ├── servers.toml               # 工作区主机清单模板
@@ -171,6 +175,6 @@ BenchToTune/
 - vLLM 与 SGLang · [vLLM Recipes](https://docs.vllm.ai/projects/recipes/en/latest/) · [vLLM 已合并 PR](https://github.com/vllm-project/vllm/pulls?q=is%3Apr+is%3Amerged) · [SGLang 调参指南](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning) · [SGLang 已合并 PR](https://github.com/sgl-project/sglang/pulls?q=is%3Apr+is%3Amerged)
 - 平台框架 · [插件依赖矩阵](https://docs.vllm.ai/projects/ascend/en/latest/getting_started/installation.html) · [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM)
 - 平台适配 · [MUSA 框架与模型 recipe](platforms/moore/sources.md) · [TPU Inference](https://github.com/vllm-project/tpu-inference) · [MLX LM](https://github.com/ml-explore/mlx-lm)
-- BenchToTune 调优流程 · [选择与验证方法](references/optimization-sources.md)
+- ServeRSI 调优流程 · [选择与验证方法](references/optimization-sources.md)
 
 </details>

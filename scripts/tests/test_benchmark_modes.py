@@ -1,4 +1,6 @@
 """Execute benchmark shell control flow with fake requests, never real services."""
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -97,6 +99,32 @@ record_run() { printf 'REC'; printf ' %s' "$@"; printf '\\n'; }
                 result = subprocess.run([self.bash, script.as_posix(), *args], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("Usage:", result.stderr)
+
+    def test_tuning_round_checks_winner_before_container_access(self):
+        checker = ROOT / "scripts/templates/shared/check_tuning_selection.py"
+        shutil.copy(checker, self.root)
+        version = self.root / "version"
+        version.write_text("loaded configuration and source digests")
+        forecast = self.root / "forecast.json"
+        digest = hashlib.sha256(version.read_bytes()).hexdigest()
+        forecast.write_text(json.dumps({"study": "round1", "benchmark": "a", "versions": {"a": digest}}))
+        (self.root / "experiment.env").write_text(
+            'CONTAINER_CLI=(fake_container)\nCLIENT_CONTAINER_NAME=test\n'
+            'fake_container() { echo container-access >&2; return 1; }\n')
+        for project in PROJECTS:
+            script = self.root / "entry.sh"
+            shutil.copy(project / "benchmark_test.sh", script)
+            for study, candidate, valid in (("round1", "b", False), ("round2", "a", False),
+                                            ("round1", "a", True)):
+                run = subprocess.run([self.bash, script, "tuning-round", forecast, study, candidate, version],
+                                     capture_output=True, text=True)
+                self.assertEqual("Client container does not exist" in run.stderr, valid, run.stderr)
+            version.write_text("changed")
+            run = subprocess.run([self.bash, script, "tuning-round", forecast, "round1", "a", version],
+                                 capture_output=True, text=True)
+            self.assertIn("manifest differs", run.stderr)
+            self.assertNotIn("Client container does not exist", run.stderr)
+            version.write_text("loaded configuration and source digests")
 
     def test_template_shell_syntax(self):
         for project in PROJECTS:

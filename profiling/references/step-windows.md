@@ -85,7 +85,7 @@ profiling_results/
 
 调优版分析写在所属版本的profiling_results/ANALYSIS.md，本轮报告链接该分析；实验根原始ANALYSIS仅保留索引，不混写不同版本的时间线或性能结论。
 
-Profiler和Nsys分析都须给出具体配置/框架/算子优化候选：证据、目标模块/参数、拟改逻辑与风险、正确性和benchmark验收指标；SGLang配置结合当前版本官方调优指南。只分析不执行改动；用户授权自动调优时转`../references/autotuning.md`，默认三层联合一个候选，chat后做同条件benchmark基线对比，不默认分三轮benchmark或每次重采两种Profiling。
+Profiler和Nsys分析都须给出具体配置/框架/算子优化候选：证据、目标模块/参数、拟改逻辑与风险、正确性和benchmark验收指标；SGLang配置结合当前版本官方调优指南。只分析不执行改动；用户授权自动调优时转`../references/autotuning.md`，每任务仿真六项，仅派预测第 1 名实测，chat后做同条件benchmark基线对比，不默认分三轮benchmark或每次重采两种Profiling。
 
 采集方法/验收与必要结果更新到统一`<title>.md`的Profiling章，PyTorch与Nsys为子节；按`../references/delivery-report.md`完整给控制器/适配/callback/验收源码，再给实际调用，不只附关键片段。详细thread/stream分析仍写所属版本ANALYSIS，不挤入正文；不写连接上传、停止收尾等操作流水。
 

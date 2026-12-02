@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 from itertools import combinations
 import sqlite3
@@ -38,6 +39,9 @@ def connect(path):
     db.execute("""CREATE TABLE IF NOT EXISTS observations (
         study TEXT, candidate TEXT, scope TEXT NOT NULL, mechanism TEXT NOT NULL,
         residual REAL NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(study,candidate))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS tuning_rounds (
+        task TEXT NOT NULL, iteration INTEGER NOT NULL, study TEXT NOT NULL UNIQUE,
+        outcome TEXT, PRIMARY KEY(task,iteration))""")
     return db
 
 
@@ -51,6 +55,63 @@ def predicted_value(metrics, metric):
     return positive(1000 * sum(values) / len(values))
 
 
+def check_pool(db, plan, scope):
+    task = plan["task"]
+    iteration = plan["iteration"]
+    if not isinstance(task, str) or not task.strip() or type(iteration) is not int or iteration < 1:
+        raise ValueError("supply a task ID and a positive integer iteration")
+    versions = plan["versions"]
+    if set(versions) != set(plan["mechanisms"]) or len(versions) != 6:
+        raise ValueError("a tuning round requires six distinct candidates with frozen versions")
+    if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in versions.values()):
+        raise ValueError("versions must be SHA-256 digests of the candidate configurations and code")
+    if len(set(versions.values())) != 6:
+        raise ValueError("candidate versions must be distinct")
+
+    previous = db.execute("""SELECT r.iteration,r.outcome,s.forecast FROM tuning_rounds r
+        JOIN studies s USING(study) WHERE r.task=? ORDER BY r.iteration DESC""", (task,)).fetchall()
+    if iteration != len(previous) + 1:
+        raise ValueError("round already frozen or not the next round for this task")
+    if previous:
+        _, outcome, forecast = previous[0]
+        if not outcome:
+            raise ValueError("finish the previous round's real validation before starting the next")
+        prior = json.loads(forecast)
+        if prior["scope"] != scope:
+            raise ValueError("task or ranking conditions changed; start a separate task")
+        carry = set(prior["carry"])
+        prior_rows = prior["candidates"]
+        history = [json.loads(blob)["versions"] for _, _, blob in previous]
+        seen = {key for versions_in_round in history for key in versions_in_round}
+        if set(versions) & seen != carry:
+            raise ValueError("use exactly the two reserves and four previously unseen candidate IDs")
+        seen_versions = {v for versions_in_round in history for v in versions_in_round.values()}
+        for key, version in versions.items():
+            if key in carry:
+                if version != prior["versions"][key] or plan["mechanisms"][key] != prior_rows[key]["mechanism"]:
+                    raise ValueError("carried candidates must retain their frozen versions and mechanisms")
+            elif version in seen_versions:
+                raise ValueError("new candidates must have previously unseen versions")
+
+
+def select_round(db, study, plan, rows, ranking, scope):
+    check_pool(db, plan, scope)
+    if len(ranking) != 6:
+        missing = sorted(set(rows) - set(ranking))
+        raise ValueError(f"cannot rank all six candidates; missing forecasts: {missing}")
+    task, iteration = plan["task"], plan["iteration"]
+    db.execute("INSERT INTO tuning_rounds(task,iteration,study) VALUES(?,?,?)", (task,iteration,study))
+    for key, row in rows.items():
+        row["shortlist"] = key in ranking[:3]
+    return {"task": task, "iteration": iteration, "top3": ranking[:3],
+            "benchmark": ranking[0], "carry": ranking[1:3], "versions": plan["versions"]}
+
+
+def prediction_scope(plan, revision):
+    return json.dumps([plan["hardware_id"], plan["framework"], plan["topology"],
+                       plan["conditions"], plan["metric"], revision], sort_keys=True)
+
+
 def freeze(db, study, plan, summary, identity):
     if summary["mode"] != "cpu_run" or summary["version"] != 9:
         raise ValueError("expected Uni3Sim v9 CPU execution")
@@ -59,8 +120,7 @@ def freeze(db, study, plan, summary, identity):
     conditions = plan["conditions"]
     if not all(conditions.get(k) for k in ("model", "resource_budget", "measurement", "workload")):
         raise ValueError("incomplete benchmark conditions")
-    scope = json.dumps([plan["hardware_id"], plan["framework"], plan["topology"],
-                        conditions, metric, identity["revision"]], sort_keys=True)
+    scope = prediction_scope(plan, identity["revision"])
     rows = {}
     for cell in summary["cells"]:
         key = cell["cell_id"]
@@ -104,9 +164,11 @@ def freeze(db, study, plan, summary, identity):
             else:
                 row["shortlist"] = row["low"] <= min(r["high"] for r in calibrated)
     ranking = sorted((key for key, row in rows.items() if "estimate" in row),
-                     key=lambda key: rows[key]["estimate"], reverse=direction == "higher")
+                     key=lambda key: ((-1 if direction == "higher" else 1) * rows[key]["estimate"], key))
     report = {"ranking": ranking, "study": study, "scope": scope, "conditions": conditions, "metric": metric,
               "candidates": rows}
+    if "task" in plan or "iteration" in plan:
+        report.update(select_round(db, study, plan, rows, ranking, scope))
     db.execute("INSERT INTO studies VALUES(?,?,?)", (study, json.dumps(identity, sort_keys=True),
                                                      json.dumps(report)))
     return report
@@ -116,6 +178,8 @@ def predict(db, args):
     root = args.repo.resolve()
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     plan = read(args.plan)
+    if args.tuning_round and not {"task", "iteration", "versions"} <= plan.keys():
+        raise ValueError("tuning rounds require task, iteration and versions in the plan")
     manifest = args.manifest.resolve()
     identity = {"revision": head, "manifest": digest(manifest), "plan": digest(args.plan)}
     db.execute("BEGIN IMMEDIATE")
@@ -124,6 +188,8 @@ def predict(db, args):
         if json.loads(prior[0]) != identity:
             raise ValueError("frozen study differs; use a new version ID")
         return json.loads(prior[1])
+    if "task" in plan or "iteration" in plan:
+        check_pool(db, plan, prediction_scope(plan, head))
     # Release the history lock while the simulator runs. Each attempt owns its run directory.
     db.commit()
     run_dir = args.run_dir.resolve()
@@ -160,6 +226,8 @@ def observe(db, args):
     conditions, runs = validate(observed)
     if conditions != report["conditions"] or observed.get("variant") != args.candidate:
         raise ValueError("candidate or benchmark conditions differ from frozen prediction")
+    if "benchmark" in report and args.candidate != report["benchmark"]:
+        raise ValueError("only the frozen simulation winner receives an end-to-end benchmark")
     row = report["candidates"][args.candidate]
     if row["status"] != "projected":
         raise ValueError("unsupported forecasts cannot calibrate estimates")
@@ -167,6 +235,9 @@ def observe(db, args):
     sha = digest(args.benchmark)
     prior = db.execute("SELECT evidence FROM observations WHERE study=? AND candidate=?",
                        (args.study, args.candidate)).fetchone()
+    if not prior and "iteration" in report and db.execute(
+            "SELECT outcome FROM tuning_rounds WHERE study=?", (args.study,)).fetchone()[0]:
+        raise ValueError("cannot add observations to a closed round")
     if prior and sha != prior[0]:
         raise ValueError("conflicting feedback for this candidate")
     residual = math.log(actual / row["raw"])
@@ -174,6 +245,30 @@ def observe(db, args):
                (args.study, args.candidate, report["scope"], row["mechanism"], residual, sha))
     return {"candidate": args.candidate, "raw": row["raw"], "estimate": row["estimate"],
             "actual": actual, "log_residual": residual}
+
+
+def finish(db, args):
+    """Seal a measured decision or a documented failed validation; replay is idempotent."""
+    db.execute("BEGIN IMMEDIATE")
+    row = db.execute("""SELECT s.forecast,r.outcome FROM tuning_rounds r
+        JOIN studies s USING(study) WHERE r.study=?""", (args.study,)).fetchone()
+    if not row:
+        raise ValueError("no frozen tuning round")
+    report = json.loads(row[0])
+    winner = report["benchmark"]
+    if args.candidate != winner:
+        raise ValueError("decision must refer to the simulated winner")
+    evidence = digest(args.evidence)
+    measured = db.execute("SELECT evidence FROM observations WHERE study=? AND candidate=?",
+                          (args.study, winner)).fetchone()
+    if not measured and args.verdict != "validation_failed":
+        raise ValueError("record the comparable end-to-end observation first")
+    outcome = {"candidate": winner, "verdict": args.verdict, "evidence_sha256": evidence,
+               "benchmark_sha256": measured[0] if measured else None, "carry": report["carry"]}
+    if row[1] and json.loads(row[1]) != outcome:
+        raise ValueError("conflicting decision for a closed round")
+    db.execute("UPDATE tuning_rounds SET outcome=? WHERE study=?", (json.dumps(outcome), args.study))
+    return outcome
 
 
 def audit(db, args):
@@ -196,10 +291,15 @@ def audit(db, args):
             concordant += int(actual_gap * predicted_gap > 0)
     choose = max if METRICS[report["metric"]] == "higher" else min
     best = [key for key, value in measured.items() if value == choose(measured.values())]
-    return {"observed_candidates": len(measured), "all_candidates": len(report["candidates"]),
+    result = {"observed_candidates": len(measured), "all_candidates": len(report["candidates"]),
             "comparable_pairs": resolved, "concordant_pairs": concordant, "best_observed": best,
             "best_observed_shortlisted": any(report["candidates"][k]["shortlist"] for k in best)
             if best else None}
+    if "iteration" in report:
+        outcome = db.execute("SELECT outcome FROM tuning_rounds WHERE study=?", (args.study,)).fetchone()[0]
+        result.update(benchmark=report["benchmark"], carry=report["carry"],
+                      outcome=json.loads(outcome) if outcome else None)
+    return result
 
 
 def main():
@@ -210,15 +310,20 @@ def main():
     p = subs.add_parser("predict")
     for flag in ("repo", "manifest", "run-dir", "plan"):
         p.add_argument("--" + flag, type=Path, required=True)
+    p.add_argument("--tuning-round", action="store_true", help="require a six-candidate tuning plan")
     p.add_argument("--python", default=sys.executable)
     o = subs.add_parser("observe")
     o.add_argument("--candidate", required=True)
     o.add_argument("--benchmark", type=Path, required=True)
+    f = subs.add_parser("finish")
+    f.add_argument("--candidate", required=True)
+    f.add_argument("--verdict", choices=("accepted", "rejected", "validation_failed"), required=True)
+    f.add_argument("--evidence", type=Path, required=True)
     subs.add_parser("audit")
     args = parser.parse_args()
     try:
         with connect(args.db) as db:
-            result = {"predict": predict, "observe": observe, "audit": audit}[args.command](db, args)
+            result = {"predict": predict, "observe": observe, "finish": finish, "audit": audit}[args.command](db, args)
         print(json.dumps(result, indent=2, ensure_ascii=False))
     except (ValueError, KeyError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
         parser.exit(1, f"prediction: {exc}\n")

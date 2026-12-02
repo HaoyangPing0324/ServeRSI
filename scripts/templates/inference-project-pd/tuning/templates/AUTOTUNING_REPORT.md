@@ -3,6 +3,7 @@
 状态：NOT_RUN。尚无本次候选、chat或benchmark实测结论。
 
 本轮计划：同目录AUTOTUNING_PLAN.md；study-id/候选ID/上一轮或首次：待填写。
+列出六项冻结预测与排名、第 1 名的真机结果、是否采用、顺延的两个未实测版本和未入围的三项。
 计划与实际差异、原因及证据：待填写（包括未实施/放弃的改动）。
 
 Profiling证据归属：旧证据链接原run；本轮新补采放baseline/profiling_results/或candidates/<id>/profiling_results/，注明实际配置/源码与源run。详细采集分析写该版本ANALYSIS，不混写根目录旧基线，未补采明确未测。

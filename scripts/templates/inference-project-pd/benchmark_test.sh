@@ -6,10 +6,13 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$ROOT/experiment.env"
 
 BENCHMARK_MODE=${1:-full}
-[[ $# -le 1 && ( "$BENCHMARK_MODE" == full || "$BENCHMARK_MODE" == tuning ) ]] || {
-  echo "Usage: benchmark_test.sh [full|tuning]" >&2
+if [[ "$BENCHMARK_MODE" == tuning-round && $# == 5 ]]; then
+  python3 "$ROOT/check_tuning_selection.py" "$2" "$3" "$4" "$5"
+  BENCHMARK_MODE=tuning
+elif [[ $# -gt 1 || ( "$BENCHMARK_MODE" != full && "$BENCHMARK_MODE" != tuning ) ]]; then
+  echo "Usage: benchmark_test.sh [full|tuning] or tuning-round FORECAST STUDY CANDIDATE VERSION_MANIFEST" >&2
   exit 2
-}
+fi
 
 [[ "$BENCHMARK_MODE" != full || "$PREFIX_CACHE_MODE" == disabled ]] || {
   echo "The first benchmark must use PREFIX_CACHE_MODE=disabled." >&2
