@@ -65,7 +65,7 @@ flowchart TD
     S --- P["predict · CPU 仿真与误差校正"]
 ```
 
-Codex 为每个角色绑定一个独立、可恢复的会话，只下发该角色的指引、阶段输入和相邻会话地址。ChatGPT 端需要能定向投递并取回结果的会话工具或获授权桥接端。压测 A 时，design 优先处理已就绪的 B；只有设计队列清空才投机起草依赖 A 的后继。[角色权限](multi-agent/README.md) · [独立会话通信](multi-agent/codex-chatgpt-sessions.md) · [调度与恢复](multi-agent/task-pipeline.md)
+Codex 为每个角色绑定一个独立、可恢复的会话，只下发该角色的指引、阶段输入和相邻会话地址。ChatGPT 端需要能定向投递并取回结果的会话工具或获授权桥接端。同卡型也可以同时压测：例如四台 H20 中，A 使用两台，B 可在另两台上启动。scheduler 按具体主机、卡、拓扑和测量隔离要求预留资源，同一个 execute 会话分别启动、跟踪和验收后台作业。压测 A 时，design 优先处理已就绪的 B；只有设计队列清空才投机起草依赖 A 的后继。[角色权限](multi-agent/README.md) · [独立会话通信](multi-agent/codex-chatgpt-sessions.md) · [调度与恢复](multi-agent/task-pipeline.md)
 
 ## 结果与交付
 
