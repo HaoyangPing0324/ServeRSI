@@ -1,180 +1,189 @@
-<p align="center"><img src="assets/wordmark.png" width="390" alt="ServeRSI"></p>
+<p align="center"><img src="assets/wordmark.png" width="360" alt="ServeRSI"></p>
 
-# ServeRSI · 多智能体推理服务调优
+<h1 align="center">Multi-agent tuning for LLM serving</h1>
 
-ServeRSI 面向 **SGLang 和 vLLM** 编排多智能体推理实验。不同任务并行探索不同优化方向，使用 Uni³Sim 筛选方案，再用真机验证。每轮实测用于校正后续预测，并把可复验的优化经验传给其他任务。最终交付一份可复现的报告、采用的配置和实际替换的源码。
+<p align="center">Agents explore different optimizations in parallel and use Uni³Sim to choose what to benchmark.<br>Hardware measurements refine both the tuning rules and the next round of predictions.</p>
 
-[快速开始](#快速开始) · [实验流程](#实验流程) · [角色与会话](#角色与会话) · [结果与交付](#结果与交付) · [项目结构](#项目结构) · [项目导航](#项目导航) · [参考资料](#参考资料)
+<p align="center">
+  <a href="https://github.com/HaoyangPing0324/ServeRSI/releases"><img src="assets/badge-release.svg" alt="GitHub Releases" height="22"></a>
+  &nbsp;<a href="platforms/README.md"><img src="assets/badge-engines.svg" alt="SGLang and vLLM" height="22"></a>
+  &nbsp;<a href="references/prediction.md"><img src="assets/badge-simulator.svg" alt="Uni³Sim" height="22"></a>
+</p>
 
-## 快速开始
+<p align="center"><strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#workflow">Workflow</a> &nbsp;·&nbsp; <a href="#agent-roles">Agent roles</a> &nbsp;·&nbsp; <a href="#results">Results</a> &nbsp;·&nbsp; <a href="#project-guide">Project guide</a></p>
 
-**首次安装**，把下面这句话发给 Codex：
+## Quick start
+
+Ask Codex to install the skill once:
 
 ```text
-$skill-installer 请把 https://github.com/HaoyangPing0324/ServeRSI 仓库根目录的 skill 安装为用户级 skill，名称为 serve-rsi。
+$skill-installer Install the skill at the root of https://github.com/HaoyangPing0324/ServeRSI as a user skill named serve-rsi.
 ```
 
-**启动实验**，在实验工作区告诉 Codex：
+Open the workspace where you want to keep the experiment, then run:
 
 ```text
-$serve-rsi 启动这个实验，优化 3 轮。
+$serve-rsi Start this experiment and tune it for three rounds.
 ```
 
-首次运行时，AI 先读取已有配置，再集中询问缺项：卡型与卡数、模型与精度、框架与部署方式、测试负载和停止条件。**模型并行和请求并发分别填写**：例如 TP=4 表示一次张量并行使用 4 张卡，C=8 表示压测最多保持 8 个请求在途。已有实验复用配置；新实验从工作区的 `servers.toml` 预填实验目录下的 `environment.toml`。信息齐备后，协调会话创建实验 goal，跟进到交付。[配置说明](references/configuration.md)
+ServeRSI reads the existing configuration and asks for any missing details together: accelerator model and count, model and precision, serving framework and deployment, workload, and stopping condition. **Model parallelism and request concurrency are separate settings.** For example, TP=4 assigns four devices to tensor parallelism, while C=8 keeps up to eight requests in flight. A new experiment takes its initial settings from the workspace’s `servers.toml` and stores them in its own `environment.toml`. Once the settings are ready, the coordinator tracks the experiment through delivery. [Configuration guide](references/configuration.md)
 
-| 你给的停止条件 | 何时收尾 |
+| What you ask for | When the experiment stops |
 |---|---|
-| 优化 3 轮 | 封存第 3 轮后，交付最佳合格版本。 |
-| 同负载输出吞吐提高 10% | 端到端实测达标，且正确性、延迟等约束均通过。 |
-| 最多 3 轮，达标可提前停 | 达标或满 3 轮，任一成立。 |
-| 至少 3 轮，并且吞吐提高 10% | 两项均成立。已有资源硬上限先到时，保留最佳版本并说明未满足项。 |
+| Tune for three rounds | After the third round, return the best version that passed validation. |
+| Improve output throughput by 10% | When end-to-end measurements reach the target under the same workload and all correctness and latency checks pass. |
+| Run up to three rounds and stop early if the target is met | When either condition holds. |
+| Run at least three rounds and improve throughput by 10% | When both conditions hold. If a hard resource limit is reached first, return the best validated version and report the unmet condition. |
 
-基线、断线恢复和同一次试验的重试都不占新轮次。也可以单独要求“只部署并验证一次对话”“只跑压测”或“分析已有 trace”，完成所选阶段即交付。[停止条件与计轮](references/auto-rsi.md) · [单阶段口令](references/task-contract.md)
+Measuring the baseline, reconnecting, and retrying an interrupted run do not count as new rounds. You can also request a single stage, such as deploying a service and checking one reply, running a benchmark, or analyzing an existing trace. [Stopping conditions](references/auto-rsi.md) · [Single-stage requests](references/task-contract.md)
 
-## 实验流程
+## Workflow
 
-| 阶段 | 做什么 | 如何判断结果 |
+| Stage | What the agents do | What they verify |
 |---|---|---|
-| 部署与基线 | 按目标平台和框架版本启动服务，发起真实生成请求。首次基线关闭 prefix cache，默认测请求并发 1、2、4、8、16、32。 | 记录输入、输出、成功请求数、实际 token 数、吞吐和延迟。 |
-| Profiling | NVIDIA 直接采 **Nsight Systems**；其他平台走 **torch.profiler 及对应设备后端**。P/D 分离部署分别采集 prefill 和 decode。 | 逐角色、逐 rank 验收窗口，分析计算、通信与主机等待在请求关键路径上暴露了多久。 |
-| 设计与小测 | 针对瓶颈提出配置、框架或算子改动。算子使用真实 shape、dtype 和分派路径对照；框架可回放调度或迭代；耦合参数使用能触发差异的最小服务片段。 | 先通过正确性检查，再确认局部收益超过测量波动。 |
-| 预测与端到端复测 | 对可建模的候选冻结 Uni³Sim 预测。按校正预测选出 Top 3，只将第 1 名送测，默认复测并发 1、8、32，与基线同档比较。 | 固定输入、计时和计数口径，核对成功数和 token 量，观察吞吐、首 token 延迟（TTFT）、逐 token 耗时（TPOT）及尾延迟。 |
-| 经验回流（RSI） | 每轮登记成功、失败和证据不足的结论，通知可迁移的任务。可复核经验经回归后更新对应 skill 规则。 | 按启动时的 goal 决定是否续轮；保留证据、适用条件和最终采用的版本。 |
+| Deploy and measure a baseline | Start the service for the target platform and framework version, then send a real generation request. Disable prefix caching for the first baseline and benchmark at concurrency 1, 2, 4, 8, 16, and 32 by default. | Inputs, outputs, successful requests, actual token counts, throughput, and latency. |
+| Profile | Use Nsight Systems on NVIDIA, or `torch.profiler` with the corresponding device backend on other platforms. Capture prefill and decode separately for disaggregated deployments. | Inspect each role and rank to identify exposed compute, communication, and host waits on the request’s critical path. |
+| Design and test candidates | Propose configuration, framework, or operator changes. Test operators at observed shapes, dtypes, and dispatch paths. Replay a scheduler step or use the smallest service workload that exercises coupled settings. | Check correctness first, then determine whether the local gain exceeds measurement variation. |
+| Predict and benchmark | Freeze Uni³Sim predictions, rank six candidates, and benchmark the leader at concurrency 1, 8, and 32 by default. | Match each level to its baseline. Check request and token counts, throughput, time to first token (TTFT), time per output token (TPOT), and tail latency. |
+| Reuse experience | Record successes, failures, and inconclusive results. Share applicable findings with other tasks and regression-test proposed changes to the skill’s tuning rules. | Preserve the evidence, its scope, and the selected version. Use the original stopping condition to decide whether to continue. |
 
-### 每轮怎样从 6 个方案选出 1 个真机验证？
+### How does a round choose what to benchmark?
 
-并行任务先认领不同的探索方向，例如一组研究专家通信，另一组研究调度空泡。每个任务独立排名，首轮提出同一方向下的 6 个不同方案，按预先选定的负载与主指标运行 Uni³Sim。只对预测第 1 名执行同负载端到端验证。第 2、3 名保留冻结版本，第 4 至 6 名淘汰。下一轮用这 2 个未实测方案和 4 个新方案重新仿真、排名。只有实测满足正确性与性能约束，才采用新版本。达到启动时约定的停止条件即可收尾。[轮次命令与恢复](references/prediction.md)
+Parallel tasks claim different directions. One might investigate expert communication while another studies scheduler gaps. Each task ranks its own six candidates under a workload and primary metric chosen before the run. **Only the predicted winner receives an end-to-end hardware benchmark.** The candidates ranked second and third keep their frozen versions. In the next round they compete with four new proposals, and all six are simulated again. The winner is adopted only if measurements satisfy the correctness and performance constraints. [Round commands and recovery](references/prediction.md)
 
-### 多项改动一起上线，怎样判断效果？
+### How are combined changes evaluated?
 
-比较基线和联合候选的同负载 profiling 窗口，逐项检查预期变化。例如算子优化看相同 shape 下的 kernel 耗时，框架优化看调度空泡，通信优化看请求关键路径上的未重叠等待。报告分别记录局部改善、退化或证据不足。
+The agents compare baseline and candidate profiling windows under the same load. For an operator change, they inspect kernel time at matching shapes. For a scheduler change, they look for smaller gaps. For a communication change, they measure how much waiting remains on the request’s critical path.
 
-每轮预测第 1 名只跑一套关闭采集的端到端压测，按档位报告实际吞吐和延迟变化。多项改动作用于同一段等待时，关联到同一份证据；默认不为拆分贡献追加实机消融。[联合效果验收](references/autotuning.md#联合方案的效果验收)
+The winning configuration gets one end-to-end benchmark sweep with profiling off. The report gives the measured throughput and latency at each concurrency level. If several changes affect the same wait, the report associates them with the same evidence. It records local improvements, regressions, and inconclusive results separately. [Evaluating combined changes](references/autotuning.md#联合方案的效果验收)
 
-**预测如何纠正？** 压测前保存原始预测；压测后以同卡型、框架、拓扑和负载下的实测反馈校正后续估计。正常压测即可积累反馈。无法建模的路径单列为覆盖缺口，修正映射或补充可建模方案后再排满 6 项。[预测命令与反馈口径](references/prediction.md)
+**How does prediction improve?** ServeRSI saves the original forecast before benchmarking. Measurements from comparable hardware, framework, topology, and workload settings then calibrate later forecasts. If Uni³Sim cannot model a path, the agents record the coverage gap and correct the mapping or propose a supported candidate before ranking all six. [Prediction and feedback](references/prediction.md)
 
-## 角色与会话
+## Agent roles
 
-全项目共用一个 `analyze`，负责跨任务查重、归因和迁移；每种精确卡型各有一组设计、执行和预测角色，可并行开展不同方向的试验。下图中的卡型组按实际卡型重复。
+One project-wide analyst checks for duplicate work, interprets results, and identifies findings worth trying on another task. Each accelerator model has its own scheduler, designer, execution agent, and prediction agent.
 
 ```mermaid
 flowchart TD
-    C["coordinator · 用户交互、goal、跨卡分派"]
-    A["analyze · 共享分析、候选查重与结果回流"]
-    S["scheduler · 每卡型一个，安排资源与任务"]
-    C <-->|证据摘要与候选建议| A
-    C <-->|派工与验收结果| S
-    S --- D["design · 配置、源码、报告"]
-    S --- E["execute · 小测、服务压测与验收"]
-    S --- P["predict · CPU 仿真与误差校正"]
+    C["coordinator · user goal and cross-platform assignments"]
+    A["analyze · shared evidence and candidate deduplication"]
+    S["scheduler · resources and tasks for one accelerator model"]
+    C <-->|Evidence and proposals| A
+    C <-->|Assignments and results| S
+    S --- D["design · configuration, code, and reports"]
+    S --- E["execute · local checks and service benchmarks"]
+    S --- P["predict · CPU simulation and forecast calibration"]
 ```
 
-Codex 为每个角色绑定一个独立、可恢复的会话，只下发该角色的指引、阶段输入和相邻会话地址。ChatGPT 端需要能定向投递并取回结果的会话工具或获授权桥接端。同卡型也可以同时压测：例如四台 H20 中，A 使用两台，B 可在另两台上启动。scheduler 按具体主机、卡、拓扑和测量隔离要求预留资源，同一个 execute 会话分别启动、跟踪和验收后台作业。压测 A 时，design 优先处理已就绪的 B；只有设计队列清空才投机起草依赖 A 的后继。[角色权限](multi-agent/README.md) · [独立会话通信](multi-agent/codex-chatgpt-sessions.md) · [调度与恢复](multi-agent/task-pipeline.md)
+Codex gives each role a separately addressable, resumable session with its own instructions, stage inputs, and contact points. ChatGPT requires a session tool or authorized bridge that can route messages and retrieve results.
 
-## 结果与交付
+Tasks can run concurrently on the same accelerator model. For example, on four H20 servers, task A can use two while task B uses the other two. The scheduler reserves hosts, devices, topology, and isolated measurement resources. One execution session can launch, track, and validate multiple background jobs. While A is running, the designer works on ready tasks such as B before drafting any follow-up that depends on A’s outcome. [Roles and permissions](multi-agent/README.md) · [Session communication](multi-agent/codex-chatgpt-sessions.md) · [Scheduling and recovery](multi-agent/task-pipeline.md)
 
-每个实验使用 `<hardware>/<model>/<framework>/<deployment>/` 标识。本地查看以下结果：
+## Results
+
+Each experiment lives under `<hardware>/<model>/<framework>/<deployment>/`. Its local deliverables are:
 
 ```text
-<title>.md               最终报告，含实际命令、结果、对比和结论
-experiment.toml          最终采用的设计参数
-source/framework/        实际替换的框架文件，按需交付
-source/operators/        实际新增或替换的算子，按需交付
+<title>.md               Final report with commands, measurements, comparisons, and conclusions
+experiment.toml          Selected configuration
+source/framework/        Framework files replaced by the experiment, when applicable
+source/operators/        Operators added or replaced, when applicable
 ```
 
-启动用的 `environment.toml` 属于工作配置。运行脚本、内部 `experiment.env`、trace、逐请求数据、候选版本和构建产物默认留在远端；需要复算或查看原始时间线时可指定导出。[匿名报告示例](example/demo-card/demo-model/demo-framework/demo-mode/demo-card_demo-model_demo-framework_demo-mode.md) · [正式报告模板与写作规则](references/delivery-report.md) · [交付边界](references/project-contract.md)
+The initial `environment.toml` holds working settings. Execution scripts, the internal `experiment.env`, traces, per-request data, candidate versions, and build artifacts stay on the remote host by default. Request an export to recompute results or inspect the original timeline. [Example report](example/demo-card/demo-model/demo-framework/demo-mode/demo-card_demo-model_demo-framework_demo-mode.md) · [Report format](references/delivery-report.md) · [Deliverables](references/project-contract.md)
 
-## 项目结构
+## Repository layout
 
 ```text
 ServeRSI/
-├── SKILL.md                   # 主入口：按任务加载部署、压测、分析或调优规则
-├── AGENTS.md / CLAUDE.md      # Codex、Claude Code 等客户端的工作区入口
-├── servers.toml               # 工作区主机清单模板
-├── environment.toml           # 单次实验的环境配置模板
-├── agents/                    # Codex skill 的显示名称、默认提示词等元数据
-├── multi-agent/               # 角色分工、独立会话通信、任务调度与恢复
-├── platforms/                 # 按硬件平台组织官方资料入口和实测经验
-├── benchmark/                 # 压测负载、并发档位、指标口径与验收规则
-├── profiling/                 # 按平台采集时间线并分析已有结果
-│   ├── references/            # P/D 分离采集与历史步数窗口协议
-│   ├── nsight-systems/        # NVIDIA Nsight Systems 报告分析工具包
-│   └── torch-triage/          # PyTorch trace 离线热点分析工具
-├── references/                # 跨阶段规范：配置、联合调优、预测、RSI 与报告交付
-│   └── operations/            # 远端资源、镜像、容器和模型等操作规则
-├── scripts/                   # 生成与校验实验工程、比较结果、预测校正和候选认领
-│   ├── templates/             # 生成远端执行工程时使用的模板
-│   │   ├── inference-project/     # 单服务部署
-│   │   ├── inference-project-pd/  # Prefill/Decode 分离部署
-│   │   └── shared/                # 两种部署共用的实现
-│   └── tests/                 # 本地可运行的离线测试
-├── example/                   # 一份匿名本地交付示例：最终报告、采用的配置与替换源码
-├── assets/                    # README 使用的项目标识和图标
-└── THIRD_PARTY_NOTICES.txt    # 第三方组件声明
+├── SKILL.md                   # Skill entry point and stage selection
+├── AGENTS.md / CLAUDE.md      # Workspace instructions for agent clients
+├── servers.toml               # Workspace host inventory template
+├── environment.toml           # Per-experiment environment template
+├── agents/                    # Codex skill metadata
+├── multi-agent/               # Roles, communication, scheduling, and recovery
+├── platforms/                 # Platform references and measured experience
+├── benchmark/                 # Workloads, concurrency levels, metrics, and checks
+├── profiling/                 # Capture and offline trace analysis
+│   ├── references/            # P/D capture and historical step-window protocols
+│   ├── nsight-systems/        # NVIDIA Nsight Systems analysis tools
+│   └── torch-triage/          # Offline PyTorch trace analysis
+├── references/                # Configuration, tuning, prediction, RSI, and reporting
+│   └── operations/            # Remote devices, images, containers, and models
+├── scripts/                   # Project setup, validation, comparisons, predictions, and claims
+│   ├── templates/             # Remote execution project templates
+│   │   ├── inference-project/     # Single service
+│   │   ├── inference-project-pd/  # Disaggregated prefill and decode
+│   │   └── shared/                # Common implementation
+│   └── tests/                 # Offline tests
+├── example/                   # Anonymized report, configuration, and source layout
+├── assets/                    # Project artwork
+└── THIRD_PARTY_NOTICES.txt    # Third-party notices
 ```
 
-## 项目导航
+## Project guide
 
-| 你要做什么 | 从哪里开始 |
+| Goal | Where to start |
 |---|---|
-| 运行或续接一个实验 | [主 skill](SKILL.md) · [配置](references/configuration.md) · [执行流程](references/workflow.md) |
-| 查硬件与框架资料 | [平台索引](platforms/README.md)，覆盖 NVIDIA、Ascend、AMD、Moore Threads、Intel XPU、TPU、Apple Metal 和 CPU；按目标版本核实能力 |
-| 运行 benchmark 或采集时间线 | [压测](benchmark/SKILL.md) · [profiling](profiling/SKILL.md) |
-| 分析已有数据 | [瓶颈判读](references/analysis-report.md) · [PyTorch 离线分析](profiling/torch-triage/README.md) · [Nsys 报告分析](profiling/nsight-systems/SKILL.md) |
-| 维护模板或工具 | [远端执行模板](scripts/templates/) · [生成与校验脚本](scripts/) · [离线测试](scripts/tests/) |
+| Start or resume an experiment | [Main skill](SKILL.md) · [Configuration](references/configuration.md) · [Workflow](references/workflow.md) |
+| Find hardware and framework references | The [platform index](platforms/README.md) covers NVIDIA, Ascend, AMD, Moore Threads, Intel XPU, TPU, Apple Metal, and CPU. Check capabilities against the target version. |
+| Benchmark or capture a timeline | [Benchmark protocol](benchmark/SKILL.md) · [Profiling protocol](profiling/SKILL.md) |
+| Analyze existing measurements | [Bottleneck analysis](references/analysis-report.md) · [PyTorch traces](profiling/torch-triage/README.md) · [Nsight Systems reports](profiling/nsight-systems/SKILL.md) |
+| Maintain templates or tools | [Execution templates](scripts/templates/) · [Project scripts](scripts/) · [Offline tests](scripts/tests/) |
 
-## 参考资料
+## References
 
-- 对受支持的硬件和执行路径运行 CPU 仿真，保留原始预测、候选排序和实测校正。[Uni³Sim](https://github.com/thu-nics/uni3sim)
-- CUDA 算子的任务定义、正确性对照、微测与晋级方法。[Kernel Design Agents](https://github.com/NVlabs/kda)
-- 推理优化和知识改进的双循环，以及可复核的成功与失败记录。[InferRSI](https://github.com/InferMatrixLab/InferRSI)
-- 设计队列空闲时起草依赖前序结果的候选，待验证后再决定采用。[SpecRSI](https://arxiv.org/abs/2610.16491v2)
-- 用固定任务、正确性门槛和实际结果检验优化能力，供 skill 行为回归参考。[Φ-Bench](https://arxiv.org/abs/2609.10226)
+- Run CPU simulations for supported hardware and execution paths, preserve raw predictions, and calibrate candidate rankings against measurements. [Uni³Sim](https://github.com/thu-nics/uni3sim)
+- Define CUDA operator tasks and test correctness and local performance before promoting a candidate. [Kernel Design Agents](https://github.com/NVlabs/kda)
+- Maintain separate loops for inference optimization and knowledge improvement, with reviewable records of successes and failures. [InferRSI](https://github.com/InferMatrixLab/InferRSI)
+- Draft a dependent candidate while the design queue is idle, then revisit it once the preceding result is available. [SpecRSI](https://arxiv.org/abs/2610.16491v2)
+- Use fixed tasks, correctness thresholds, and observed outcomes to regression-test skill behavior. [Φ-Bench](https://arxiv.org/abs/2609.10226)
 
 <details>
-<summary>更多框架、硬件、性能工具与上游实现</summary>
+<summary>Frameworks, hardware tools, and upstream implementations</summary>
 
-### 平台与框架 Skills
+### Platform and framework skills
 
-- [SGLang · LLM Torch Profiler Analysis](https://github.com/sgl-project/sglang/tree/27997a872f3d49f724b519157d4c0b8e48346b5a/.agents/skills/llm-torch-profiler-analysis) — 复用 kernel 归因、重叠和融合分析代码，适配为本项目的离线三表分析器。[第三方声明](THIRD_PARTY_NOTICES.txt)
-- [NVIDIA · Nsight Systems 分析 skill](profiling/nsight-systems/SKILL.md) — 完整保留上游脚本、索引与文档清单，仅在 NVIDIA 报告验收及分析阶段加载，用于核验和分析 `.nsys-rep` 报告。
-- [昇腾 MindStudio-Agent](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md) — 采用先定位慢 rank、再区分通信等待与计算耗时的流程。
-- [AMD Magpie](https://github.com/amd/skills/blob/6c17cc32376b5ea75eb867e8e92901d3a18aeef8/skills/magpie-kernel-evaluator/SKILL.md) — 从推理 trace 定位热点，验证候选算子，再回到服务复测。
-- [Intel Skills](https://github.com/intel/skills) — 按框架选择 XPU 采集与压测工具，按核数对比 Linux CPU 热点。
-- [vLLM · Kernel Microbenchmark](https://github.com/vllm-project/vllm/tree/0c1fcdb649bb84ea178379c7badf2953fe1c4fcf/.agents/skills/kernel-microbenchmark) · [Profiling Guide](https://docs.vllm.ai/en/stable/contributing/profiling/) — 用实际 shape 和可比基线复测热点 kernel。
+- Kernel attribution, overlap, and fusion analysis adapted for ServeRSI’s offline trace analyzer. [SGLang profiler analysis](https://github.com/sgl-project/sglang/tree/27997a872f3d49f724b519157d4c0b8e48346b5a/.agents/skills/llm-torch-profiler-analysis) · [Third-party notices](THIRD_PARTY_NOTICES.txt)
+- The bundled upstream tools and references for NVIDIA reports. [Nsight Systems analysis skill](profiling/nsight-systems/SKILL.md)
+- Identify slow ranks and distinguish communication waits from compute time. [Ascend MindStudio-Agent](https://gitcode.com/Ascend/msagent/blob/master/docs/en/user_guide/integration-guide.md)
+- Locate hot operators in traces, test candidate kernels, and remeasure the full service. [AMD Magpie](https://github.com/amd/skills/blob/6c17cc32376b5ea75eb867e8e92901d3a18aeef8/skills/magpie-kernel-evaluator/SKILL.md)
+- Choose XPU profiling tools by framework and compare CPU hotspots across core counts. [Intel Skills](https://github.com/intel/skills)
+- Benchmark hot kernels at observed shapes against a comparable baseline. [vLLM kernel microbenchmark](https://github.com/vllm-project/vllm/tree/0c1fcdb649bb84ea178379c7badf2953fe1c4fcf/.agents/skills/kernel-microbenchmark) · [Profiling guide](https://docs.vllm.ai/en/stable/contributing/profiling/)
 
-### 性能建模与实验验收
+### Performance modeling and validation
 
-- [Super Reasoning Engine](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6) — 借鉴瓶颈收益估算、基线波动判断和固定评测输入检查，适配多平台联合候选。
+- Estimate exposed bottlenecks, compare gains with baseline variation, and check fixed evaluation inputs. [Super Reasoning Engine](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6)
 
-### 性能采集与分析
+### Profiling and analysis
 
-- [PyTorch Profiler Recipe](https://docs.pytorch.org/tutorials/recipes/recipes/profiler_recipe.html) · [Profiler API](https://docs.pytorch.org/docs/2.15/profiler.html) — 算子耗时、输入形状和调用栈采集。
-- [Temporal Breakdown](https://hta.readthedocs.io/en/latest/source/features/temporal_breakdown.html) — 按设备分析计算、通信和内存活动的时间分布。
-- [NVIDIA Nsight Systems User Guide](https://docs.nvidia.com/nsight-systems/UserGuide/index.html) — 从系统时间线定位 CPU 发射、同步和通信等待。
-- [NVIDIA Nsight Compute Profiling Guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html) — 用硬件计数器判断单个 CUDA kernel 的计算或带宽瓶颈。
-- [Moore Perf System](https://www.mthreads.com/product/MoorePerfSystem) · [Moore Perf Compute](https://docs.mthreads.com/mooreperf/mooreperf-doc-online/moore_perf_compute/introduction/) · [OpenXLA XProf](https://openxla.org/xprof/hlo_op_profile) · [Apple Metal GPU 计数器](https://developer.apple.com/documentation/xcode/analyzing-apple-gpu-performance-using-counter-statistics) — 平台时间线、算子与硬件计数器分析。
+- Capture operators, input shapes, and call stacks. [PyTorch Profiler recipe](https://docs.pytorch.org/tutorials/recipes/recipes/profiler_recipe.html) · [Profiler API](https://docs.pytorch.org/docs/2.15/profiler.html)
+- Break down compute, communication, and memory activity by device. [Temporal Breakdown](https://hta.readthedocs.io/en/latest/source/features/temporal_breakdown.html)
+- Locate host launches, synchronization, and device communication waits on a system timeline. [Nsight Systems user guide](https://docs.nvidia.com/nsight-systems/UserGuide/index.html)
+- Use hardware counters to diagnose compute and bandwidth limits in a kernel. [Nsight Compute profiling guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html)
+- Platform timelines, operator analysis, and counter tools. [Moore Perf System](https://www.mthreads.com/product/MoorePerfSystem) · [Moore Perf Compute](https://docs.mthreads.com/mooreperf/mooreperf-doc-online/moore_perf_compute/introduction/) · [OpenXLA XProf](https://openxla.org/xprof/hlo_op_profile) · [Apple Metal GPU counters](https://developer.apple.com/documentation/xcode/analyzing-apple-gpu-performance-using-counter-statistics)
 
-### 算子实现与加速库
+### Operators and acceleration libraries
 
-- Attention、MoE 与矩阵乘 · [CANN ops-transformer](https://gitcode.com/cann/ops-transformer) · [FlashInfer](https://github.com/flashinfer-ai/flashinfer) · [DeepGEMM](https://github.com/deepseek-ai/DeepGEMM) · [AITER](https://github.com/ROCm/aiter)
-- 昇腾矩阵乘与社区内核 · [CATLASS](https://gitcode.com/cann/catlass) · [TileLang Ascend](https://github.com/tile-ai/tilelang-ascend)
-- NVIDIA 矩阵乘与注意力 · [CUTLASS](https://github.com/NVIDIA/cutlass) · [FlashAttention](https://github.com/Dao-AILab/flash-attention)
-- AMD 矩阵乘与注意力 · [hipBLASLt](https://github.com/ROCm/rocm-libraries/tree/develop/projects/hipblaslt) · [Composable Kernel](https://github.com/ROCm/rocm-libraries/tree/develop/projects/composablekernel) · [FlashAttention ROCm 后端](https://github.com/Dao-AILab/flash-attention#amd-rocm-support)
-- 通用算子与设备后端 · [XPU 算子](https://github.com/intel/torch-xpu-ops) · [oneDNN](https://github.com/uxlfoundation/oneDNN) · [torch_musa](https://github.com/MooreThreads/torch_musa) · [MLX](https://github.com/ml-explore/mlx)
+- Attention, MoE, and matrix multiplication. [CANN ops-transformer](https://gitcode.com/cann/ops-transformer) · [FlashInfer](https://github.com/flashinfer-ai/flashinfer) · [DeepGEMM](https://github.com/deepseek-ai/DeepGEMM) · [AITER](https://github.com/ROCm/aiter)
+- Ascend matrix multiplication and community kernels. [CATLASS](https://gitcode.com/cann/catlass) · [TileLang Ascend](https://github.com/tile-ai/tilelang-ascend)
+- NVIDIA matrix multiplication and attention. [CUTLASS](https://github.com/NVIDIA/cutlass) · [FlashAttention](https://github.com/Dao-AILab/flash-attention)
+- AMD matrix multiplication and attention. [hipBLASLt](https://github.com/ROCm/rocm-libraries/tree/develop/projects/hipblaslt) · [Composable Kernel](https://github.com/ROCm/rocm-libraries/tree/develop/projects/composablekernel) · [FlashAttention ROCm backend](https://github.com/Dao-AILab/flash-attention#amd-rocm-support)
+- Other device backends. [XPU operators](https://github.com/intel/torch-xpu-ops) · [oneDNN](https://github.com/uxlfoundation/oneDNN) · [torch_musa](https://github.com/MooreThreads/torch_musa) · [MLX](https://github.com/ml-explore/mlx)
 
-### 通信与数据传输
+### Communication and data movement
 
-- 集合通信 · [HCCL](https://gitcode.com/cann/hccl) · [NCCL](https://github.com/NVIDIA/nccl) · [RCCL](https://github.com/ROCm/rccl) · [oneCCL](https://github.com/uxlfoundation/oneCCL)
-- 专家并行通信 · [DeepEP](https://github.com/deepseek-ai/DeepEP) · [ROCm DeepEP](https://github.com/ROCm/DeepEP)
-- Prefill / Decode 间的 KV 传输 · [Mooncake](https://github.com/kvcache-ai/Mooncake)
+- Collectives. [HCCL](https://gitcode.com/cann/hccl) · [NCCL](https://github.com/NVIDIA/nccl) · [RCCL](https://github.com/ROCm/rccl) · [oneCCL](https://github.com/uxlfoundation/oneCCL)
+- Expert parallelism. [DeepEP](https://github.com/deepseek-ai/DeepEP) · [ROCm DeepEP](https://github.com/ROCm/DeepEP)
+- KV transfer between prefill and decode. [Mooncake](https://github.com/kvcache-ai/Mooncake)
 
-### 推理框架与部署配置
+### Serving frameworks and deployment
 
-- Ascend · [模型与配置](https://docs.vllm.ai/projects/ascend/en/latest/) · [GLM-5.3 配置](https://docs.vllm.ai/projects/ascend/en/v0.27.1rc/tutorials/models/GLM5.3.html) · [vLLM-Ascend 已合并 PR](https://github.com/vllm-project/vllm-ascend/pulls?q=is%3Apr+is%3Amerged)
-- vLLM 与 SGLang · [vLLM Recipes](https://docs.vllm.ai/projects/recipes/en/latest/) · [vLLM 已合并 PR](https://github.com/vllm-project/vllm/pulls?q=is%3Apr+is%3Amerged) · [SGLang 调参指南](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning) · [SGLang 已合并 PR](https://github.com/sgl-project/sglang/pulls?q=is%3Apr+is%3Amerged)
-- 平台框架 · [插件依赖矩阵](https://docs.vllm.ai/projects/ascend/en/latest/getting_started/installation.html) · [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM)
-- 平台适配 · [MUSA 框架与模型 recipe](platforms/moore/sources.md) · [TPU Inference](https://github.com/vllm-project/tpu-inference) · [MLX LM](https://github.com/ml-explore/mlx-lm)
-- ServeRSI 调优流程 · [选择与验证方法](references/optimization-sources.md)
+- Ascend deployment and configuration examples. [Model configurations](https://docs.vllm.ai/projects/ascend/en/latest/) · [GLM-5.3 configuration](https://docs.vllm.ai/projects/ascend/en/v0.27.1rc/tutorials/models/GLM5.3.html) · [Merged vLLM-Ascend PRs](https://github.com/vllm-project/vllm-ascend/pulls?q=is%3Apr+is%3Amerged)
+- Framework recipes and tuning references. [vLLM Recipes](https://docs.vllm.ai/projects/recipes/en/latest/) · [Merged vLLM PRs](https://github.com/vllm-project/vllm/pulls?q=is%3Apr+is%3Amerged) · [SGLang tuning guide](https://docs.sglang.io/docs/advanced_features/hyperparameter_tuning) · [Merged SGLang PRs](https://github.com/sgl-project/sglang/pulls?q=is%3Apr+is%3Amerged)
+- Platform and framework compatibility. [Ascend plugin matrix](https://docs.vllm.ai/projects/ascend/en/latest/getting_started/installation.html) · [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM)
+- Platform-specific recipes. [MUSA framework and model recipes](platforms/moore/sources.md) · [TPU Inference](https://github.com/vllm-project/tpu-inference) · [MLX LM](https://github.com/ml-explore/mlx-lm)
+- ServeRSI tuning workflow. [Finding and validating optimizations](references/optimization-sources.md)
 
 </details>
