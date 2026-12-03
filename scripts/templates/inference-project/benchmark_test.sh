@@ -39,11 +39,12 @@ set -euo pipefail
 # shellcheck source=/dev/null
 source /experiment.env
 BENCHMARK_MODE=$1
-if [[ "$BENCHMARK_MODE" == tuning ]]; then
-  RUN_CONCURRENCIES=(1 8 32)
+if [[ "$BENCHMARK_MODE" == tuning ]] && declare -p TUNING_CONCURRENCIES >/dev/null 2>&1; then
+  RUN_CONCURRENCIES=("${TUNING_CONCURRENCIES[@]}")
 else
   RUN_CONCURRENCIES=("${CONCURRENCIES[@]}")
 fi
+(( ${#RUN_CONCURRENCIES[@]} > 0 )) || { echo "Benchmark concurrency list is empty" >&2; exit 2; }
 printf 'Benchmark mode=%s concurrency=%s\n' "$BENCHMARK_MODE" "${RUN_CONCURRENCIES[*]}"
 
 (( ${#BENCHMARK_CMD[@]} > 0 )) || { echo "BENCHMARK_CMD is empty" >&2; exit 2; }

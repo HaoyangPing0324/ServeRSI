@@ -98,7 +98,7 @@ time结果为profiling_results/{profiler,nsys}/C<C>/capture/{single或prefill、
 - 每轮调优报告含逐档主目标/平均与尾延迟对比表、目标下的总体好坏/代价、配置框架算子原预期对照实测与归因限制、下一轮具体假设/改法/对照/判读/风险/估时。未消融不分摊收益，未量化预期不事后倒填；报告中的下一轮建议不自动授权执行。
 - 每轮调优先有可独立阅读的`tuning/<study-id>/AUTOTUNING_PLAN.md`，含三层具体改法/不变项、证据风险、验收顺序、阶段状态及相对上一轮的变化；索引和原始分析能链接到计划。每版压测语义验收后立即更新统一正式报告实际数据/展开命令/成功与token数/耗时/结果位置，并同步计划、报告和LOG；汇报完成前核对已落盘且状态一致，不延迟到整轮结束。
 - 自动调优遵循autotuning.md：分析提出具体建议，六个候选分别冻结配置/框架/算子改动，按仿真选第 1 名，通过正确性和chat_test后执行一套候选benchmark，与可比基线对比。无基线先确认补测成本；不改变普通benchmark协议。分析请求本身不授权调优。
-- benchmark_test.sh默认/full保留完整CONCURRENCIES（首次基线1/2/4/8/16/32）；tuning仅本次选1/8/32，不改完整配置。每档请求数、预热、数据和seed协议不变，候选逐档与完整基线相同C比较；调优报告明确未复测档位。
+- benchmark_test.sh 的 full 与 tuning 共用 CONCURRENCIES；用户另定调优档位时，tuning 读取 TUNING_CONCURRENCIES。每档请求数、预热、数据和seed协议不变，候选逐档与完整基线相同C比较；调优报告明确未复测档位。
 
 - ANALYSIS.md按 `analysis-report.md` 说明各图/主要线程和stream的实际含义，以现象/分析/结论表组织证据，并以瓶颈判断和有验证指标的优化建议收尾；没有原始结果时不填写实测结论。
 
