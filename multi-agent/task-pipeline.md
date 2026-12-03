@@ -8,7 +8,7 @@
 | execute 返回可恢复的后台句柄 | scheduler 立即检查剩余资源并派发下一可运行阶段；原作业独立计时和验收 |
 | execute真实chat通过 | 用户已授权时才benchmark/采集 |
 | execute结果封存并验收 | 已授权时analyze远端分析，或design整理必要交付 |
-| design 冻结候选、执行路径与负载 | predict 在端到端测量前冻结 Uni³Sim 预测；以六项的冻结排名派发第 1 名实测，第 2、3 名保留 |
+| design 冻结候选、执行路径与负载 | predict 在端到端测量前冻结 Uni³Sim 预测；以六项的冻结排名派发第 1 名实测，保留冻结的 carry 两项 |
 | 端到端测量验收 | predict 接收第 1 名同条件指标并封存本轮，analyze 回收结论；继续时 design 加四个新方案 |
 | analyze结果/结论就绪 | design更新报告及必要设计表，回收干净交付 |
 | analyze提出优化建议 | 在既有授权和本轮预算内派 design 设计候选 |

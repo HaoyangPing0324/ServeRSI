@@ -56,3 +56,9 @@ postrun_completed_multiplier = 1  # 停止采集后再完成至少1×C，确保�
 capture_seconds = 15       # 所有角色开始确认后，保持采集的秒数
 max_requests    = 100000  # 请求安全上限；触顶即失败，不自动扩预算
 warmup_requests    = 2        # Profiler独立固定预热2个请求
+
+[accuracy]
+dataset          = "vstar_bench"  # 视觉服务示例；按实际模型选择
+expected_samples = 191
+batch_size       = 16
+max_drop         = 0.02           # 相对首次官方配置实测基线允许下降的百分点，0.02 表示 2 个百分点

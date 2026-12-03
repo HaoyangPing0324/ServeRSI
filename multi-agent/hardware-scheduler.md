@@ -51,3 +51,5 @@
 Codex / ChatGPT 按[独立会话协议](codex-chatgpt-sessions.md)向已绑定的角色发起或排队下一 turn，并等待对应任务验收。
 
 资源冲突、现场不符、失败/中断或明显超时按shared.md“异常先报事实，再补证据”执行：收到三级异常后先通知一级，不先追加调查才通知；独立节点能继续也不抵消上报义务。补查交execute，不自行登录或要求analyze排错。
+
+启用[共享测量](../references/shared-measurements.md)时上报就绪操作、精确资源和设备占用时间估计，根据 coordinator 的预留回执派给 execute。结束或失败后提供实际卡时和证据。

@@ -298,6 +298,7 @@ def main() -> int:
 
     shared = Path(__file__).resolve().parent / "templates" / "shared"
     stable_files = {
+        shared / "client" / "accuracy_gate.py": target / "client" / "accuracy_gate.py",
         shared / "check_tuning_selection.py": target / "check_tuning_selection.py",
         shared / "client" / "analyze_torch_trace.py": target / "client" / "analyze_torch_trace.py",
         shared / "client" / "time_profile.py": target / "client" / "time_profile.py",

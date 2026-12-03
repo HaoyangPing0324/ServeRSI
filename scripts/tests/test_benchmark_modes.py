@@ -23,7 +23,7 @@ class BenchmarkModeTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def run_body(self, project, mode):
+    def run_body(self, project, mode, gate_status=0):
         text = (project / "benchmark_test.sh").read_text(encoding="utf-8")
         body = text.split("<<'REMOTE_SCRIPT'\n", 1)[1].rsplit("\nREMOTE_SCRIPT", 1)[0]
         body = body.replace("source /experiment.env", 'source "$1"; shift')
@@ -33,6 +33,9 @@ class BenchmarkModeTests(unittest.TestCase):
 BENCHMARK_CMD=(record_run)
 BENCHMARK_BASE_ARGS=(--backend test)
 SERVICE_PORT=12345
+SERVED_MODEL_NAME=model
+ACCURACY_DATASET=vstar_bench
+ACCURACY_EXPECTED_SAMPLES=191
 HEALTH_PATH=/health
 DATASET_PATH=''
 HEALTH_TIMEOUT_SECONDS=1
@@ -52,15 +55,18 @@ BENCHMARK_CONCURRENCY_FLAG=--concurrency
 BENCHMARK_SEED_FLAG=--seed
 BENCHMARK_OUTPUT_FILE_FLAG=--file
 curl() { return 0; }
-python3() { return 0; }
+python3() { if [[ "$1" == /client/accuracy_gate.py ]]; then echo ACCURACY; return "$GATE_STATUS"; fi; return 0; }
 record_run() { printf 'REC'; printf ' %s' "$@"; printf '\\n'; }
 ''', encoding="utf-8")
         before = env.read_bytes()
         script = self.root / "body.sh"
         script.write_text(body, encoding="utf-8")
         result = subprocess.run([self.bash, script.as_posix(), env.as_posix(), mode],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
+                                capture_output=True, text=True, env=dict(os.environ,GATE_STATUS=str(gate_status)))
+        self.assertEqual(result.returncode, gate_status, result.stderr)
+        self.assertEqual(result.stdout.splitlines().count("ACCURACY"),1)
+        if "REC " in result.stdout:
+            self.assertLess(result.stdout.index("ACCURACY"),result.stdout.index("REC "))
         self.assertEqual(before, env.read_bytes())
         return [line.split() for line in result.stdout.splitlines() if line.startswith("REC ")]
 
@@ -78,6 +84,11 @@ record_run() { printf 'REC'; printf ' %s' "$@"; printf '\\n'; }
                     for flag in ("--requests", "--warmup", "--input", "--output", "--seed"):
                         self.assertEqual(row[row.index(flag) + 1], full[concurrency][full[concurrency].index(flag) + 1])
                     self.assertEqual(int(row[row.index("--requests") + 1]), 5 * concurrency)
+
+    def test_accuracy_failure_blocks_all_load(self):
+        for project in PROJECTS:
+            for mode in ("full", "tuning"):
+                self.assertEqual(self.run_body(project, mode, gate_status=1), [])
 
     def test_first_benchmark_rejects_enabled_prefix_cache(self):
         for project in PROJECTS:

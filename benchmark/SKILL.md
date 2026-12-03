@@ -17,6 +17,18 @@ metadata:
 
 配置验收后查框架/平台的负载实现或CLI前，先按[平台导航](../platforms/README.md)直接定位目标版本官方资料，找不到再检索；经验不能替代当前版本的数据集行为核验。
 
+## 压测前准确率
+
+服务探活和真实问答通过后，客户端的 benchmark_test.sh 在每个被测版本的首个性能档位前同步运行一次 EvalScope。full、tuning、tuning-round 和 audit-round 共用此步骤。运行期间保持相同服务版本，API 地址、模型别名与后续性能压测指向同一服务；P/D 指向同一路由入口。评测不与性能采样重叠。正式性能测试要求冷缓存时，评测后按原冻结协议恢复/验证缓存状态。
+
+- 首次在已核实的官方部署配置上运行 benchmark_test.sh baseline，完整准确率报告建立该实验的固定基线，随后走原 full 性能负载。再次建立基线时拒绝覆盖。full、tuning、tuning-round 和 audit-round 使用同一基线；基线缺失时停止。已生成的工程需同步模板，在同一持久挂载上保存 ACCURACY_BASELINE_FILE。
+- 通过条件为候选准确率 ≥ 官方配置实测准确率 − max_drop。max_drop 在 experiment.toml 的 [accuracy] 设置并同步到 experiment.env，默认 0.02（2 个百分点），随首测冻结。基线首测要求评测成功且样本完整。Kimi 视觉示例使用完整 V*Bench 的 191 题、batch size 16。按实际模型选择数据集；将检查点版本、数据版本、提示、解码设置和 EvalScope 评分版本标识写进 ACCURACY_PROTOCOL。换评测口径时使用单独的实验基线文件。
+- 客户端容器需有 evalscope CLI，且可以访问对应数据。ACCURACY_DATASET_DIR 对应 --dataset-dir 缓存根；已有离线数据可通过 ACCURACY_LOCAL_PATH 指定适配器支持的 local_path，并挂载进客户端。ACCURACY_API_URL 可覆盖默认服务地址，服务鉴权从容器环境 ACCURACY_API_KEY 注入，默认 EMPTY。端到端调用在 benchmark 作业内等待评测退出，不单独 nohup 后立刻开始压测。
+- 本次运行目录下的 accuracy-*/ 保留 evalscope.log、EvalScope 原始报告和 decision.json。命令失败、报告缺失/不匹配、未完成预期样本数或低于门槛都停止压测。记录准确率耗时与实耗卡时，分开计算性能 workload 指标。
+- 已生成的实验目录按版本同步 benchmark_test.sh、client/accuracy_gate.py 及 accuracy 配置，再运行。生成器保留已有服务脚本。
+
+[EvalScope 官方入门](https://evalscope.readthedocs.io/zh-cn/latest/get_started/introduction.html) · [V*Bench 官方适配说明](https://github.com/modelscope/evalscope/blob/main/docs/zh/benchmarks/vstar_bench.md)
+
 ## 离线依赖预检
 
 正式运行前，在目标镜像的实际版本中检查 benchmark CLI 和所选 dataset 实现，不能仅凭参数名称判断其离线行为。

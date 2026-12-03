@@ -50,7 +50,13 @@ Measuring the baseline, reconnecting, and retrying an interrupted run do not cou
 
 ### How does a round choose what to benchmark?
 
-Parallel tasks claim different directions. One might investigate expert communication while another studies scheduler gaps. Each task ranks its own six candidates under a workload and primary metric chosen before the run. **Only the predicted winner receives an end-to-end hardware benchmark.** The candidates ranked second and third keep their frozen versions. In the next round they compete with four new proposals, and all six are simulated again. The winner is adopted only if measurements satisfy the correctness and performance constraints. [Round commands and recovery](references/prediction.md)
+Parallel tasks claim different directions. One might investigate expert communication while another studies scheduler gaps. Each task ranks its own six candidates under a workload and primary metric chosen before the run. **Only the predicted winner receives an end-to-end hardware benchmark.** Two unmeasured candidates keep their frozen versions. The default retains ranks two and three; posterior policies select a pair using their joint uncertainty. In the next round they compete with four new proposals, and all six are simulated again. The winner is adopted only if measurements satisfy the correctness and performance constraints. [Round commands and recovery](references/prediction.md)
+
+### What happens before a performance benchmark?
+
+Each task records one EvalScope accuracy baseline with the official configuration and reuses it across rounds. Before sending performance traffic, evaluate the selected candidate on the same dataset. The default permits a drop of 2 percentage points: a baseline of 84% requires at least 82%. Set `ACCURACY_MAX_DROP` when establishing the baseline to choose a different tolerance. [Benchmark workflow](benchmark/SKILL.md)
+
+After a valid benchmark, `observe` compares the frozen raw and corrected predictions with the same measurement. Run `python scripts/predict_serving.py --db DB --study STUDY scorecard` to see paired sample counts and mean absolute errors for available throughput, TTFT and TPOT measurements on the study’s model and hardware. [Prediction and feedback](references/prediction.md) · [Planning shared hardware measurements](references/shared-measurements.md)
 
 ### How are combined changes evaluated?
 

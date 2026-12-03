@@ -31,7 +31,7 @@ metadata:
 | 对服务压测 | [压测规则](benchmark/SKILL.md) |
 | 采集性能数据 | 采集按目标硬件选择一个工具。NVIDIA 直接使用 Nsight Systems（nsys），其他平台使用 torch.profiler 及对应设备后端。目标版本缺少所需能力时报告缺口。见[采集规则](profiling/SKILL.md)。 |
 | 分析已有文件 | PyTorch GPU trace 走[离线分析器](profiling/torch-triage/README.md)，`.nsys-rep` 走[内置 Nsight Systems skill](profiling/nsight-systems/SKILL.md)，Ascend 原始 PROF 走[昇腾平台入口](platforms/ascend/sources.md)。结论按[分析规范](references/analysis-report.md)整理；缺少上下文时只补问影响判读的框架、角色或窗口。 |
-| 优化性能 | [联合调优](references/autotuning.md)。并行任务认领不同方向，每个任务首轮仿真 6 项，只实测第 1 名；续轮将第 2、3 名与 4 个新方案重新仿真。见[预测命令](references/prediction.md)。涉及替换源码时加载[隔离覆盖规则](references/source-overrides.md)。 |
+| 优化性能 | [联合调优](references/autotuning.md)。并行任务认领不同方向，每个任务首轮仿真 6 项，只实测第 1 名；续轮将冻结的两个 carry 候选与 4 个新方案重新仿真。见[预测命令](references/prediction.md)。涉及替换源码时加载[隔离覆盖规则](references/source-overrides.md)。 |
 
 ## 首次启动：确认实验身份和测试条件
 

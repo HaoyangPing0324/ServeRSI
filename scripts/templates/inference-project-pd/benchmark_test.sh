@@ -6,11 +6,18 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$ROOT/experiment.env"
 
 BENCHMARK_MODE=${1:-full}
-if [[ "$BENCHMARK_MODE" == tuning-round && $# == 5 ]]; then
+ACCURACY_MODE=compare
+if [[ "$BENCHMARK_MODE" == baseline && $# == 1 ]]; then
+  ACCURACY_MODE=baseline
+  BENCHMARK_MODE=full
+elif [[ "$BENCHMARK_MODE" == tuning-round && $# == 5 ]]; then
   python3 "$ROOT/check_tuning_selection.py" "$2" "$3" "$4" "$5"
   BENCHMARK_MODE=tuning
+elif [[ "$BENCHMARK_MODE" == audit-round && $# == 5 ]]; then
+  python3 "$ROOT/check_tuning_selection.py" "$2" "$3" "$4" "$5" --audit
+  BENCHMARK_MODE=tuning
 elif [[ $# -gt 1 || ( "$BENCHMARK_MODE" != full && "$BENCHMARK_MODE" != tuning ) ]]; then
-  echo "Usage: benchmark_test.sh [full|tuning] or tuning-round FORECAST STUDY CANDIDATE VERSION_MANIFEST" >&2
+  echo "Usage: benchmark_test.sh [baseline|full|tuning] or {tuning-round|audit-round} FORECAST STUDY CANDIDATE VERSION_MANIFEST" >&2
   exit 2
 fi
 
@@ -27,7 +34,7 @@ fi
   exit 1
 }
 
-"${CONTAINER_CLI[@]}" exec -i "$CLIENT_CONTAINER_NAME" bash -s -- "$BENCHMARK_MODE" <<'REMOTE_SCRIPT'
+"${CONTAINER_CLI[@]}" exec -i "$CLIENT_CONTAINER_NAME" bash -s -- "$BENCHMARK_MODE" "$ACCURACY_MODE" <<'REMOTE_SCRIPT'
 set -euo pipefail
 # shellcheck source=/dev/null
 source /experiment.env
@@ -55,6 +62,12 @@ done
 
 RESULT_DIR="/client/results/${RESULT_NAME_PREFIX}_bench_${BENCHMARK_MODE}_input_${ISL}-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RESULT_DIR"
+python3 /client/accuracy_gate.py --output "$RESULT_DIR" --model "$SERVED_MODEL_NAME" \
+  --api-url "${ACCURACY_API_URL:-http://127.0.0.1:${SERVICE_PORT}/v1}" \
+  --dataset "$ACCURACY_DATASET" --expected "$ACCURACY_EXPECTED_SAMPLES" \
+  --mode "${2:-compare}" --baseline-file "${ACCURACY_BASELINE_FILE:-/client/results/accuracy-baseline.json}" --protocol "${ACCURACY_PROTOCOL:-default}" \
+  --max-drop "${ACCURACY_MAX_DROP:-0.02}" --batch-size "${ACCURACY_BATCH_SIZE:-16}" \
+  --dataset-dir "${ACCURACY_DATASET_DIR:-}" --local-path "${ACCURACY_LOCAL_PATH:-}"
 
 append_value() {
   local flag=$1 value=$2

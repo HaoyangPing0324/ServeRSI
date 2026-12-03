@@ -47,6 +47,7 @@
 |   |-- analyze_torch_trace.py
 |   |-- chat_test.sh
 |   |-- check_profile_window.py
+|   |-- accuracy_gate.py
 |   |-- parse_bench_result.py
 |   |-- profile_capture.sh
 |   `-- profile_workload.sh
