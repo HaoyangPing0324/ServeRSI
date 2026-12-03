@@ -1,5 +1,7 @@
 # 项目共享分析与卡型调度
 
+Codex 中的所有角色（含临时探索、排错和验证）一律使用独立 CLI 会话。首次用 `codex exec --json -` 建立会话并登记 `thread.started` 的 UUID，之后所有派工、追问和恢复都用 `codex exec resume --json "$SESSION_ID" -` 定向投递。禁止调用内置 subagent（包括 spawn_agent、followup_task）、fork 或用 --last 猜测收件人。此规则也适用于接收派工的角色。
+
 coordinator 管理一个项目级 analyze 和各卡型 scheduler。同一卡型的模型与节点复用 design、execute、predict；各卡型可以并行实施已分配的方向。
 
 ```text

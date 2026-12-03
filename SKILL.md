@@ -67,6 +67,8 @@ metadata:
 
 ## 多agent协同：默认且必需
 
+Codex 中的所有角色（含临时探索、排错和验证）一律使用独立 CLI 会话。首次用 `codex exec --json -` 建立会话并登记 `thread.started` 的 UUID，之后所有派工、追问和恢复都用 `codex exec resume --json "$SESSION_ID" -` 定向投递。禁止调用内置 subagent（包括 spawn_agent、followup_task）、fork 或用 --last 猜测收件人。此规则也适用于接收派工的角色。
+
 按[角色与权限](multi-agent/README.md)分组，coordinator 直接管理一个项目级 analyze 和每种精确卡型的 scheduler。各 scheduler 管理本卡型的 design、execute、predict。Codex / ChatGPT 每个角色复用独立会话，按[定向通信协议](multi-agent/codex-chatgpt-sessions.md)登记地址、发送和恢复。按[流水线](multi-agent/task-pipeline.md)处理依赖和冲突，异常逐级即时上报。各角色仅加载当前任务所需文件。
 
 远端 tuning/<study-id>/ 封存每轮配置、源码、验证和压测结果。本地最终交付为一份 `<title>.md`、最终采用的 `experiment.toml`，以及 `source/framework/` 和 `source/operators/` 下实际新增或替换的文件。源码保留上游相对路径，版本、改动原因和验证结果写进正式报告。 正常结束保留当前服务。
