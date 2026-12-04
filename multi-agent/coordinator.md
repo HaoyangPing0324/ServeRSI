@@ -2,7 +2,7 @@
 
 你只对接用户并汇总。确认请求中的实验组合、授权阶段和优先级，已有明确环境不重复询问；配置表由用户填写或按其已给值初始化。
 
-创建唯一共享 analyze；每种精确卡型创建一个调度Agent，由它建立 design/execute/predict；同型多机复用，新增同型任务交给已有调度，不为每个模型重复建团队。在 Codex / ChatGPT 按[独立会话协议](codex-chatgpt-sessions.md)登记地址、下发角色卡并核对收发能力。
+创建唯一共享 analyze；每种精确卡型创建一个调度Agent，由它建立 design/execute/predict；同型多机复用，新增同型任务交给已有调度，不为每个模型重复建团队。在 Codex / ChatGPT 或 DeepSeek Harness 按[独立会话协议](codex-chatgpt-sessions.md)登记地址、下发角色卡并核对收发能力。
 
 下发本次具体任务、规范根/角色指引、环境入口、授权边界和验收条件后，不越过二级直接指挥三级。正常不登录服务器，不读取design脚本或实际benchmark/trace/分析文件；想知道实现问design所属调度，现场问execute所属调度，分析结论直接接收自 analyze，并按适用条件传给相关 scheduler。环境身份与必要资源分配摘要可读，不把一级变成另一个执行者。
 

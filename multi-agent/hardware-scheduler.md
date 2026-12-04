@@ -48,7 +48,7 @@
 
 ## 会话投递
 
-Codex / ChatGPT 按[独立会话协议](codex-chatgpt-sessions.md)向已绑定的角色发起或排队下一 turn，并等待对应任务验收。
+Codex / ChatGPT 或 DeepSeek Harness 按[独立会话协议](codex-chatgpt-sessions.md)向已绑定的角色发起或排队下一 turn，并等待对应任务验收。
 
 资源冲突、现场不符、失败/中断或明显超时按shared.md“异常先报事实，再补证据”执行：收到三级异常后先通知一级，不先追加调查才通知；独立节点能继续也不抵消上报义务。补查交execute，不自行登录或要求analyze排错。
 

@@ -1,6 +1,6 @@
 # 三层调度流水线与安全切换
 
-实验组合是task，部署/benchmark/采集/分析是phase，单角色可验收工作单元是stage；每次执行标明task/phase/stage/attempt。各 scheduler 维护 design/execute/predict 队列和资源。coordinator 把各卡已验收结果交给唯一 analyze 串行判读，将结论和候选分配回相应 scheduler；不使用Python轮询或 SQLite 消息总线。Codex / ChatGPT 的角色通过独立会话通信。
+实验组合是task，部署/benchmark/采集/分析是phase，单角色可验收工作单元是stage；每次执行标明task/phase/stage/attempt。各 scheduler 维护 design/execute/predict 队列和资源。coordinator 把各卡已验收结果交给唯一 analyze 串行判读，将结论和候选分配回相应 scheduler；不使用Python轮询或 SQLite 消息总线。Codex / ChatGPT 或 DeepSeek Harness 的角色通过独立会话通信。
 
 | 前置完成 | 后继 |
 |---|---|

@@ -1,6 +1,6 @@
 # 共享契约
 
-在 Codex / ChatGPT，每个角色接收自己的角色卡，按[通信协议](codex-chatgpt-sessions.md)使用已登记的相邻会话地址。
+在 Codex / ChatGPT 或 DeepSeek Harness，每个角色接收自己的角色卡，按[通信协议](codex-chatgpt-sessions.md)使用已登记的相邻会话地址。
 
 阶段授权与验收见[task-contract](../references/task-contract.md)，调度见[流水线](task-pipeline.md)。一级向共享 analyze 或各卡型 scheduler 派工，三级只接直属二级任务并向其回报，不直接给兄弟/一级派工，不建立独立代码消息循环。
 
