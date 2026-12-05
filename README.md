@@ -159,6 +159,10 @@ ServeRSI/
 
 ### Performance modeling and validation
 
+- Serving and operator models. [Vidur (MLSys)](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/) · [AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) · [Uni³Sim](https://github.com/thu-nics/uni3sim) · [Roofline](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf) · [FlashAttention](https://arxiv.org/abs/2205.14135)
+- Scheduling, KV memory and stage placement. [Sarathi-Serve (OSDI)](https://www.usenix.org/conference/osdi24/presentation/agrawal) · [PagedAttention](https://arxiv.org/abs/2309.06180) · [SGLang scheduling policy](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/schedule_policy.py) · [DistServe (OSDI)](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
+- Collective communication and slow ranks. [NCCL Tests bandwidth definitions](https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md) · [DeepEP](https://github.com/deepseek-ai/DeepEP) · [Ascend cluster analysis](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md)
+- Request metrics, tails and throughput. [vLLM production metrics](https://docs.vllm.ai/en/latest/usage/metrics/) · [The Tail at Scale](https://research.google/pubs/the-tail-at-scale/) · [Little (Operations Research)](https://doi.org/10.1287/opre.9.3.383)
 - Estimate exposed bottlenecks, compare gains with baseline variation, and check fixed evaluation inputs. [Super Reasoning Engine](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6)
 
 ### Profiling and analysis

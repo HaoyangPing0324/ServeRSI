@@ -157,6 +157,10 @@ ServeRSI/
 
 ### 性能建模与实验验收
 
+- 服务与算子建模。[Vidur，MLSys](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/) · [AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) · [Uni³Sim](https://github.com/thu-nics/uni3sim) · [Roofline](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf) · [FlashAttention](https://arxiv.org/abs/2205.14135)
+- 调度、KV 缓存与阶段部署。[Sarathi-Serve，OSDI](https://www.usenix.org/conference/osdi24/presentation/agrawal) · [PagedAttention](https://arxiv.org/abs/2309.06180) · [SGLang 缓存与调度实现](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/schedule_policy.py) · [DistServe，OSDI](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
+- 集合通信、专家并行与慢 rank。[NCCL Tests 带宽定义](https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md) · [DeepEP 的 dispatch 与 combine](https://github.com/deepseek-ai/DeepEP) · [Ascend msprof-analyze 集群分析指南](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md)
+- 请求指标、尾延迟与吞吐。[vLLM 官方指标定义](https://docs.vllm.ai/en/latest/usage/metrics/) · [The Tail at Scale](https://research.google/pubs/the-tail-at-scale/) · [Little，Operations Research](https://doi.org/10.1287/opre.9.3.383)
 - [Super Reasoning Engine](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6) — 借鉴瓶颈收益估算、基线波动判断和固定评测输入检查，适配多平台联合候选。
 
 ### 性能采集与分析
