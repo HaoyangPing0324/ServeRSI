@@ -34,7 +34,7 @@ class RoundTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             return json.loads(proc.stdout)
 
-    def predict(self, iteration, candidates, *, error=None, task="task", altered=None, **extra):
+    def predict(self, iteration, candidates, *, error=None, task="task", altered=None, local_probes=None, probe_limits=None, joint=False, **extra):
         plan = self.root / "plan"
         manifest = self.root / "manifest"
         versions = {k: hashlib.sha256(k.encode()).hexdigest() for k in candidates}
@@ -47,6 +47,10 @@ class RoundTests(unittest.TestCase):
                              metrics={"output_token_throughput_per_s": score, "mean_ttft_ms": score,
                                       "mean_tpot_ms": score / 2, "p99_ttft_ms": score * 2})
                      for k, score in candidates.items()}
+        for key, reason in (probe_limits or {}).items():
+            forecasts[key]["probe_limit"] = reason
+        for key, probes in (local_probes or {}).items():
+            forecasts[key]["local_probes"] = probes
         for item in forecasts.values():
             tail = item["metrics"]["p99_ttft_ms"]
             item["ranges"] = {"p99_ttft_ms": [tail * .9, tail * 1.1]}
@@ -56,7 +60,7 @@ class RoundTests(unittest.TestCase):
         manifest.write_text(json.dumps(dict(plan_sha256=hashlib.sha256(plan.read_bytes()).hexdigest(),
                                             predictor=self.predictor, candidates=forecasts)))
         return self.cli(f"{task}-{iteration}", "predict", "--tuning-round", "--forecast", manifest,
-                        "--plan", plan, error=error)
+                        "--plan", plan, *(["--joint-design"] if joint else []), error=error)
 
     def test_rounds_replay_and_advance_only_after_validation(self):
         first = dict(a=90, b=80, c=80, d=40, e=30, f=20)
@@ -188,11 +192,71 @@ class RoundTests(unittest.TestCase):
                               manifest=manifest.name)
         bundle.write_text(json.dumps(dict(study="hold-1", candidates=entries)))
         audited = self.cli("hold-1", "audit-pool", bundle)
+        self.assertEqual(audited["dispatch"]["input_kind"], "posterior_draw")
+        self.assertEqual(audited["measurements"]["b"]["forecast_scores"][self.metric]["raw_log_error"], 0)
+        self.assertEqual(audited["policies"]["raw"]["feasible_order_pairs"], 15)
         self.assertEqual(audited["audit_card_hours"], 12)
         self.assertEqual(audited["policies"]["raw"]["absolute_gap_to_best_feasible"], 20)
         self.assertEqual(self.cli("hold-1", "audit-pool", bundle), audited)
         (self.root / "a.manifest").write_text("changed")
         self.cli("hold-1", "audit-pool", bundle, error="version differs")
+
+    def test_joint_design_and_local_evidence_before_forecast(self):
+        scores = dict(a=90, b=80, c=70, d=60, e=50, f=40)
+        designs = {k: dict(parent="base", layout=f"layout-{k}", configuration="KV placement",
+                           framework="route requests", operator="attention dispatch") for k in scores}
+        path = self.root / "probe.json"
+        version = hashlib.sha256(b"a").hexdigest()
+        record = dict(version=version, kind="scheduler", conditions="mixed batch at C8",
+                      unit="us", metric="queue_wait", baseline=5, candidate=0, correctness_passed=True)
+        def probe():
+            path.write_text(json.dumps(record))
+            return {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        self.predict(1, scores, joint=True, error="requires candidate designs")
+        self.predict(1, scores, joint=True, designs=designs, error="specific probe_limit")
+        options = {"designs": designs, "selection": {"policy": "random", "seed": 42}, "joint": True,
+                   "probe_limits": {k: "Need multi-host routing observations" for k in "bcdef"}}
+        self.predict(1, scores, error="digest mismatch",
+                     local_probes={"a": [dict(probe(), sha256="0"*64)]}, **options)
+        record["version"] = "0"*64
+        self.predict(1, scores, error="matching version", local_probes={"a":[probe()]}, **options)
+        record["version"] = version
+        record["correctness_passed"] = False
+        self.predict(1, scores, error="correctness", local_probes={"a":[probe()]}, **options)
+        record["correctness_passed"] = True
+        record["source"] = "simulation"
+        self.predict(1, scores, error="timing_model", local_probes={"a":[probe()]}, **options)
+        record["timing_model"] = "scheduler replay over baseline step durations"
+        refs = {"a":[probe()]}
+        report = self.predict(1, scores, local_probes=refs, **options)
+        self.assertEqual(report["candidates"]["a"]["local_probes"][0]["record"], record)
+        self.assertEqual(report["candidates"]["a"]["local_probes"][0]["source"], "simulation")
+        self.assertEqual(report["candidates"]["b"]["design"], designs["b"])
+        path.unlink()
+        self.assertEqual(report, self.predict(1, scores, local_probes=refs, **options))
+        key = report["benchmark"]
+        bench = self.root / "bench"
+        bench.write_text(json.dumps(dict(variant=key, conditions=self.conditions, profiler_enabled=False,
+            runs=[dict(total=1, successful=1, metrics={self.metric:2*scores[key]})])))
+        observed = self.cli("task-1", "observe", "--candidate", key, "--benchmark", bench)
+        self.assertEqual(observed["dispatch"]["input_kind"], "random_key")
+        self.assertEqual(observed["forecast_scores"][self.metric]["method"], "posterior_mean")
+        from math import log
+        self.assertAlmostEqual(observed["forecast_scores"][self.metric]["raw_log_error"], -log(2))
+        metrics = self.cli("task-1", "scorecard")["metrics"][0]
+        self.assertAlmostEqual(metrics["raw_mean_abs_log_error"], log(2))
+        self.assertEqual(self.cli("task-1", "audit")["dispatch"], observed["dispatch"])
+        detail = self.root / "decision.json"
+        detail.write_text(json.dumps(dict(baseline="base", reason="improvement")))
+        self.cli("task-1", "finish", "--candidate", key, "--verdict", "accepted",
+                 "--evidence", bench, "--experience", detail)
+        new = {k: 100 for k in [*report["carry"], "g", "h", "i", "j"]}
+        new_designs = {k: dict(designs[k] if k in designs else designs["a"]) for k in new}
+        new_options = dict(options, designs=new_designs, probe_limits=dict.fromkeys(new, "coupled multi-host path"))
+        new_designs[report["carry"][0]]["layout"] = "changed layout with old version"
+        self.predict(2, new, error="retain their frozen design", **new_options)
+        new_designs[report["carry"][0]] = designs[report["carry"][0]]
+        self.assertEqual(self.predict(2, new, **new_options)["iteration"], 2)
 
     def test_policy_cost_and_guardrails(self):
         scores = dict(a=100, b=80, c=70, d=60, e=50, f=40)

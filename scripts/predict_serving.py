@@ -80,6 +80,10 @@ def check_pool(db, plan, scope):
         for key, default in (("explore_rounds", []), ("latency_margin", 0), ("max_measured_latency_ms", {})):
             if previous_settings.get(key, default) != settings.get(key, default):
                 raise ValueError(f"frozen task setting changed: {key}")
+        for key in prior["carry"]:
+            previous_design = prior["candidates"][key].get("design")
+            if previous_design is not None and plan.get("designs", {}).get(key) != previous_design:
+                raise ValueError("carried candidates must retain their frozen design")
         if prior["scope"] != scope:
             raise ValueError("task or ranking conditions changed; start a separate task")
         if set(prior.get("required_metrics", [])) != set(plan.get("required_metrics", [])):
@@ -118,7 +122,40 @@ def prediction_scope(plan, revision):
                        plan["conditions"], plan["metric"], revision], sort_keys=True)
 
 
-def freeze(db, study, plan, estimates, identity):
+def load_probes(entries, folder, version):
+    """Freeze versioned microbenchmarks or explicitly identified simulated replays."""
+    if not isinstance(entries, list) or not version:
+        raise ValueError("local_probes requires a list and a frozen candidate version")
+    probes = []
+    for entry in entries:
+        relative = Path(entry["file"])
+        path = (folder / relative).resolve()
+        if relative.is_absolute() or not path.is_relative_to(folder.resolve()):
+            raise ValueError("probe must be inside the forecast directory")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError("local probe digest mismatch")
+        record = json.loads(data, object_pairs_hook=unique_keys)
+        if record["version"] != version or record["correctness_passed"] is not True:
+            raise ValueError("probe needs a matching version and successful correctness check")
+        source = record.get("source", "measurement")
+        if source not in ("measurement", "simulation"):
+            raise ValueError("unknown local probe source")
+        fields = ["kind", "conditions", "metric", "unit"]
+        if source == "simulation":
+            fields.append("timing_model")
+        for field in fields:
+            if not isinstance(record[field], str) or not record[field].strip():
+                raise ValueError(f"missing probe {field}")
+        for field in ("baseline", "candidate"):
+            value = record[field]
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"invalid probe {field} value")
+        probes.append({"file": str(relative), "sha256": entry["sha256"], "source": source, "record": record})
+    return probes
+
+
+def freeze(db, study, plan, estimates, identity, forecast_dir=None):
     metric = plan["metric"]
     direction = METRICS[metric]
     if "selection" in plan and (not isinstance(plan["selection"], dict) or
@@ -133,6 +170,9 @@ def freeze(db, study, plan, estimates, identity):
     items = estimates["candidates"]
     if not isinstance(items, dict) or not items or set(items) != set(plan["mechanisms"]):
         raise ValueError("forecast candidates must match the plan")
+    designs = plan.get("designs")
+    if "designs" in plan and (not isinstance(designs, dict) or designs.keys() != items.keys()):
+        raise ValueError("candidate designs must cover the frozen pool")
     required = plan.get("required_metrics", [])
     if not isinstance(required, list) or any(m not in METRICS for m in required):
         raise ValueError("unknown required forecast metric")
@@ -159,6 +199,21 @@ def freeze(db, study, plan, estimates, identity):
         raw = metrics[metric]
         row = rows[key] = dict(mechanism=mechanism, confidence=item["confidence"],
                                rationale=item["rationale"], scored_forecasts={})
+        if designs is not None:
+            design = designs[key]
+            if not isinstance(design, dict) or not all(
+                    isinstance(design.get(field), str) and design[field].strip()
+                    for field in ("parent", "layout", "configuration", "framework", "operator")):
+                raise ValueError(f"incomplete joint design for {key}")
+            row["design"] = design
+        if "probe_limit" in item:
+            if not isinstance(item["probe_limit"], str) or not item["probe_limit"].strip():
+                raise ValueError(f"missing probe limitation for {key}")
+            row["probe_limit"] = item["probe_limit"]
+        if "local_probes" in item:
+            if forecast_dir is None:
+                raise ValueError("local probes require a forecast directory")
+            row["local_probes"] = load_probes(item["local_probes"], forecast_dir, plan.get("versions", {}).get(key))
         if "ranges" in item:
             ranges = item["ranges"]
             if not isinstance(ranges, dict) or ranges.keys() - metrics.keys():
@@ -225,6 +280,9 @@ def freeze(db, study, plan, estimates, identity):
             for source, claim in claims.items():
                 if source not in report.get("experience_sources", []):
                     raise ValueError("transfer claim needs a frozen experience source")
+                for field in ("rationale", "reversal_condition"):
+                    if field in claim and (not isinstance(claim[field], str) or not claim[field].strip()):
+                        raise ValueError(f"transfer claim needs nonempty {field}")
                 if any(claim[k] not in rows for k in ("better","worse","without_memory")) or claim["better"] == claim["worse"]:
                     raise ValueError("transfer claim requires a distinct pair and counterfactual candidate")
             report["transfer_predictions"] = claims
@@ -250,8 +308,15 @@ def predict(db, args):
     forecast_bytes = args.forecast.read_bytes()
     plan = json.loads(plan_bytes, object_pairs_hook=unique_keys)
     estimates = json.loads(forecast_bytes, object_pairs_hook=unique_keys)
-    if args.tuning_round and not {"task", "iteration", "versions"} <= plan.keys():
+    joint = args.joint_design
+    if (args.tuning_round or joint) and not {"task", "iteration", "versions"} <= plan.keys():
         raise ValueError("tuning rounds require task, iteration and versions in the plan")
+    if joint:
+        if "designs" not in plan:
+            raise ValueError("joint tuning requires candidate designs")
+        for key, item in estimates["candidates"].items():
+            if not item.get("local_probes") and not item.get("probe_limit"):
+                raise ValueError(f"supply local probes or a specific probe_limit for {key}")
     plan_hash = hashlib.sha256(plan_bytes).hexdigest()
     if estimates["plan_sha256"] != plan_hash:
         raise ValueError("agent forecast is for a different frozen plan")
@@ -269,7 +334,37 @@ def predict(db, args):
         if json.loads(prior[0]) != identity:
             raise ValueError("frozen study differs; use a new version ID")
         return json.loads(prior[1])
-    return freeze(db, args.study, plan, estimates, identity)
+    return freeze(db, args.study, plan, estimates, identity, args.forecast.parent)
+
+
+def dispatch(report):
+    """Describe the decision, including stochastic or cost-aware selection."""
+    if "benchmark" not in report:
+        return None
+    policy = report.get("selection", {}).get("settings", {}).get("policy", "median")
+    key = report["benchmark"]
+    row = report["candidates"][key]
+    field = "estimate" if policy == "median" else policy
+    return {"candidate": key, "policy": policy, "ranking_input": row[field],
+            "input_kind": {"random": "random_key", "thompson": "posterior_draw"}.get(policy, "point_forecast")}
+
+
+def point_errors(row, metric, primary, measured):
+    forecast = row.get("scored_forecasts", {}).get(metric)
+    if metric == primary:
+        method = "posterior_mean" if "posterior_mean" in row else "scope_median"
+        forecast = dict(raw=row["raw"], corrected=row.get("posterior_mean", row["estimate"]), method=method)
+    if forecast is None:
+        return None
+    raw, corrected = forecast["raw"], forecast["corrected"]
+    score = dict(raw=raw, corrected=corrected, actual=measured, method=forecast["method"],
+                 raw_absolute_error=abs(raw-measured), corrected_absolute_error=abs(corrected-measured),
+                 raw_log_error=math.log(raw)-math.log(measured),
+                 corrected_log_error=math.log(corrected)-math.log(measured))
+    if metric in row.get("ranges", {}):
+        low, high = row["ranges"][metric]
+        score.update(scenario_range=[low, high], within_scenario_range=low <= measured <= high)
+    return score
 
 
 def observe(db, args):
@@ -307,35 +402,28 @@ def observe(db, args):
         values = {key: median(positive(run["metrics"][key]) for run in runs) for key in limits}
         db.execute("INSERT OR IGNORE INTO measured_limits VALUES(?,?,?)",
                    (args.study,json.dumps(values),all(values[k] <= v for k,v in limits.items())))
-    forecasts = dict(row.get("scored_forecasts", {}))
-    method = "posterior_mean" if "posterior_mean" in row else "scope_median"
-    forecasts[report["metric"]] = dict(raw=row["raw"], corrected=row.get("posterior_mean", row["estimate"]),
-                                       method=method, scope=report["scope"])
     scores = {}
-    for metric, forecast in forecasts.items():
+    scopes = {name: fc["scope"] for name, fc in row.get("scored_forecasts", {}).items()}
+    scopes[report["metric"]] = report["scope"]
+    for metric, scope in scopes.items():
         values = [run["metrics"].get(metric) for run in runs]
         if any(value is None or value <= 0 for value in values):
             if metric in report.get("required_metrics", []):
                 raise ValueError(f"missing positive measured value for required metric {metric}")
             continue
         measured = median(values)
-        raw, corrected = forecast["raw"], forecast["corrected"]
-        scores[metric] = dict(raw=raw, corrected=corrected, actual=measured, method=forecast["method"],
-                              raw_absolute_error=abs(raw-measured), corrected_absolute_error=abs(corrected-measured))
-        if metric in row.get("ranges", {}):
-            low, high = row["ranges"][metric]
-            scores[metric]["scenario_range"] = [low, high]
-            scores[metric]["within_scenario_range"] = low <= measured <= high
+        score = point_errors(row, metric, report["metric"], measured)
+        scores[metric] = score
         db.execute("INSERT OR IGNORE INTO forecast_scores VALUES(?,?,?,?,?,?,?,?,?)",
-                   (args.study, args.candidate, metric, forecast["scope"], row["mechanism"],
-                    forecast["method"], raw, corrected, measured))
+                   (args.study, args.candidate, metric, scope, row["mechanism"],
+                    score["method"], score["raw"], score["corrected"], measured))
     residual = math.log(actual / row["raw"])
     db.execute("INSERT OR IGNORE INTO observations VALUES(?,?,?,?,?,?)",
                (args.study, args.candidate, report["scope"], row["mechanism"], residual, sha))
     db.execute("INSERT OR IGNORE INTO observation_noise VALUES(?,?,?,?)",
                (args.study, args.candidate, len(logs), log_mad))
     return {"candidate": args.candidate, "raw": row["raw"], "estimate": row["estimate"],
-            "actual": actual, "log_residual": residual, "forecast_scores": scores}
+            "actual": actual, "log_residual": residual, "forecast_scores": scores, "dispatch": dispatch(report)}
 
 
 def finish(db, args):
@@ -403,7 +491,8 @@ def audit(db, args):
             concordant += int(actual_gap * predicted_gap > 0)
     choose = max if METRICS[report["metric"]] == "higher" else min
     best = [key for key, value in measured.items() if value == choose(measured.values())]
-    result = {"observed_candidates": len(measured), "all_candidates": len(report["candidates"]),
+    result = {"concordance_method": "scope_median", "dispatch": dispatch(report),
+              "observed_candidates": len(measured), "all_candidates": len(report["candidates"]),
             "comparable_pairs": resolved, "concordant_pairs": concordant, "best_observed": best,
             "best_observed_shortlisted": any(report["candidates"][k]["shortlist"] for k in best)
             if best else None}
@@ -429,12 +518,21 @@ def scorecard(db, args):
         if metric == "objective_index" and conditions.get("objective_definition") != study_conditions.get("objective_definition"):
             continue
         if card == hardware and conditions["model"] == model and revision == study_revision:
-            groups.setdefault((metric, method), []).append((abs(raw-actual), abs(corrected-actual)))
-    return dict(hardware=hardware, model=model, metrics=[
-        dict(metric=metric, method=method, count=len(pairs),
-             raw_mae=sum(a for a, _ in pairs)/len(pairs), corrected_mae=sum(b for _, b in pairs)/len(pairs),
-             improved=sum(b < a for a, b in pairs), tied=sum(a == b for a, b in pairs))
-        for (metric, method), pairs in sorted(groups.items())])
+            groups.setdefault((metric, method), []).append((raw, corrected, actual))
+    metrics = []
+    for (metric, method), pairs in sorted(groups.items()):
+        summary = {"metric": metric, "method": method, "count": len(pairs)}
+        for idx, name in enumerate(("raw", "corrected")):
+            errors = [row[idx] - row[2] for row in pairs]
+            logs = [math.log(row[idx]) - math.log(row[2]) for row in pairs]
+            summary[f"{name}_mae"] = sum(map(abs, errors)) / len(pairs)
+            summary[f"{name}_mean_abs_log_error"] = sum(map(abs, logs)) / len(pairs)
+            summary[f"{name}_median_log_bias"] = median(logs)
+        abs_errors = [(abs(raw-actual), abs(corrected-actual)) for raw, corrected, actual in pairs]
+        summary["improved"] = sum(b < a for a, b in abs_errors)
+        summary["tied"] = sum(a == b for a, b in abs_errors)
+        metrics.append(summary)
+    return {"hardware": hardware, "model": model, "metrics": metrics}
 
 
 def audit_pool(db, args):
@@ -473,6 +571,10 @@ def audit_pool(db, args):
         values = {m: median(positive(run["metrics"][m]) for run in runs)
                   for m in {report["metric"], *report.get("required_metrics", []), *limits}}
         measurements[key]["metrics"] = values
+        row = report["candidates"][key]
+        measurements[key]["forecast_scores"] = {
+            metric: score for metric, actual in values.items()
+            if (score := point_errors(row, metric, report["metric"], actual)) is not None}
         if all(values[m] <= v for m, v in limits.items()):
             feasible[key] = values[report["metric"]]
     best = None
@@ -483,10 +585,15 @@ def audit_pool(db, args):
     for policy, ranking in selection["rankings"].items():
         winner = ranking[0]
         value = feasible.get(winner)
+        pairs = [(feasible[a], feasible[b]) for a, b in combinations(ranking, 2)
+                 if a in feasible and b in feasible and feasible[a] != feasible[b]]
+        higher = METRICS[report["metric"]] == "higher"
         policies[policy] = {"candidate": winner, "feasible": value is not None,
+                            "feasible_order_pairs": len(pairs),
+                            "concordant_order_pairs": sum((a > b) == higher for a, b in pairs),
                             "card_hours": measurements[winner]["card_hours"],
                             "absolute_gap_to_best_feasible": abs(best-value) if value is not None else None}
-    return {"study": args.study, "missing_performance": [k for k, m in measurements.items()
+    return {"study": args.study, "dispatch": dispatch(report), "missing_performance": [k for k, m in measurements.items()
                                                       if m["status"] == "measurement_failure"],
             "audit_card_hours": sum(m["card_hours"] for m in measurements.values()),
             "best_feasible": best, "measurements": measurements, "policies": policies}
@@ -495,12 +602,14 @@ def audit_pool(db, args):
 def transfer_trust(db, args):
     from collections import defaultdict
     labels = defaultdict(list)
+    evidence_by_study = {}
     reports = []
     for study, blob, outcome in db.execute("""SELECT study,forecast,outcome FROM tuning_rounds
             JOIN studies USING(study) WHERE outcome IS NOT NULL ORDER BY study"""):
         report = json.loads(blob)
-        reports.append(report)
+        reports.append((study, report))
         decision = json.loads(outcome)
+        evidence_by_study[study] = decision.get("evidence_sha256")
         if decision["verdict"] == "validation_failed" or decision.get("experience", {}).get("reason") in ("quality_failure","slo_violation"):
             continue
         winner = report["benchmark"]
@@ -508,25 +617,39 @@ def transfer_trust(db, args):
         if evidence:
             labels[report["scope"],report["versions"][winner]].append(report["candidates"][winner]["raw"]*math.exp(evidence[0]))
     groups = defaultdict(dict)
-    for report in reports:
+    decisions = defaultdict(list)
+    for study, report in reports:
         scope = report["scope"]
         hardware, backend = json.loads(scope)[:2]
         for source, claim in report.get("transfer_predictions", {}).items():
             a,b = (report["versions"][claim[k]] for k in ("better","worse"))
             left,right = labels[scope,a],labels[scope,b]
             mechanism = report["candidates"][claim["better"]]["mechanism"]
-            votes = groups[source, hardware, backend, mechanism]
+            group = source, hardware, backend, mechanism
+            votes = groups[group]
             # Replays of the same evidence pair contribute only once.
             key = (scope,a,b)
             votes[key] = None
             if left and right and not math.isclose(median(left),median(right)):
                 votes[key] = (median(left)>median(right)) == (METRICS[report["metric"]] == "higher")
+            decisions[group].append({
+                "source_evidence_sha256": evidence_by_study.get(source),
+                "better_version": a, "worse_version": b,
+                "better_measured_median": median(left) if left else None,
+                "worse_measured_median": median(right) if right else None,
+                "study": study, "better": claim["better"], "worse": claim["worse"],
+                "without_memory": claim["without_memory"], "dispatched": report["benchmark"],
+                "differs_from_counterfactual": report["benchmark"] != claim["without_memory"],
+                "preferred_was_dispatched": report["benchmark"] == claim["better"],
+                "pair_correct": votes[key], "rationale": claim.get("rationale"),
+                "reversal_condition": claim.get("reversal_condition")})
     result = []
     for (source,hardware,backend,mechanism), votes in groups.items():
         wins = sum(v is True for v in votes.values())
         count = sum(v is not None for v in votes.values())
         result.append(dict(source=source,hardware=hardware,backend=backend,mechanism=mechanism,
-                           correct=wins,resolved=count,unresolved=len(votes)-count,weight=(1+wins)/(2+count)))
+                           correct=wins,resolved=count,unresolved=len(votes)-count,weight=(1+wins)/(2+count),
+                           decisions=decisions[source,hardware,backend,mechanism]))
     return result
 
 
@@ -557,6 +680,8 @@ def main():
     for flag in ("plan", "forecast"):
         p.add_argument("--" + flag, type=Path, required=True)
     p.add_argument("--tuning-round", action="store_true", help="require a six-candidate tuning plan")
+    p.add_argument("--joint-design", action="store_true",
+                   help="require six joint designs with local evidence or a stated measurement limit")
     o = subs.add_parser("observe")
     o.add_argument("--candidate", required=True)
     o.add_argument("--benchmark", type=Path, required=True)

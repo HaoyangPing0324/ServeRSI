@@ -22,6 +22,18 @@ predict 会话根据目标机器、候选实际执行路径和本轮负载作出
 
 对陌生设备，先从本平台现有 trace 检查慢 rank、计算/通信/空闲时长及重叠，再判断哪个参数可从其他平台迁移。相同的并行度并不保证相同的链路、collective 算法或算子实现。可以把另一平台的瓶颈当作待检假设，具体效率系数以目标平台证据或明示的情形范围为依据。[Ascend msprof-analyze 集群分析指南](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md)
 
+## 先测能隔离的部分，再估联合方案
+
+从候选的父版本和实际布局出发，沿请求路径列出变化。TP、PP、DP、EP、P/D、解码器、KV 路径、调度与算子实现都可以逐候选选择。在相同物理卡预算下，用副本实际流量估每个副本的 batch，用层间通信、慢 rank、显存与 KV 容量估布局代价。可用匹配消息大小的通信微测约束其中一段；跨节点排队、负载偏斜与重叠仍须估计。借鉴 AlpaServe 的布局与复用分析，以及 Uni³Sim 从算子、通信到系统时序的分解。[Li et al., 2023](https://www.usenix.org/conference/osdi23/presentation/li-zhouhan) · [Yang et al., 2026](https://doi.org/10.1109/LCA.2026.3752142) · [Zhu et al., 2026](https://arxiv.org/abs/2611.30191)
+
+| 候选实际改变的路径 | 联合预测前可取得的局部证据 | 推到请求级时考虑什么 |
+|---|---|---|
+| 算子分派、attention、融合或 KV 读写 | 在实际 backend 和 dtype 下重放代表性及慢路径 shape，校验输出、同步并保存原版/候选的重复耗时。将算子定义、负载、实现版本和结果放在同一记录中。 | 按新布局的调用频率与 shape 分布加权，按依赖图只累计暴露时间。KV 容量改变还会影响排队及前缀命中。[Ouyang et al., 2025](https://proceedings.mlr.press/v267/ouyang25a.html) · [Xing et al., 2026](https://proceedings.mlsys.org/paper_files/paper/2026/hash/37e44c4b5321605735be9761f9b758fc-Abstract-Conference.html) · [Ye et al., 2025](https://arxiv.org/abs/2501.01005) |
+| 框架调度、缓存路由、混合批次 | 重放相同请求到达、长度与初始缓存状态，覆盖 prefill、decode 或混合迭代。检查调度决定是否合法，记录步长、活跃序列数和等待。模拟回放说明使用的时间模型。 | 按各请求经历的排队与迭代合成 TTFT/TPOT；路由、缓存命中比例和 KV 搬运字节随候选重估。[Yu et al., 2022](https://www.usenix.org/conference/osdi22/presentation/yu) · [Zheng et al., 2024](https://arxiv.org/abs/2312.07104) · [Qin et al., 2025](https://www.usenix.org/conference/fast25/presentation/qin) |
+| 开启或更换 speculative decoding | 在匹配的采样、上下文和目标模型下，取短解码窗口，记录每次 draft/verify 周期的耗时及实际提交给用户的 token 数，含回退和奖励 token（若适用）。检查采样语义和正确性。 | 局部 decode 时间/token 估为所有周期的关键路径耗时之和除以实际提交 token 总数。按候选的 batch、接受长度和 KV 开销重估；排队、首 token 与跨请求分布仍需单独合成。[Leviathan et al., 2023](https://proceedings.mlr.press/v202/leviathan23a.html) |
+
+使用已匹配的测量可节省卡时；给出其适用条件。若跨卡布局无法用小规模试验代表，说明预算、缺失的中间量及会导致名次反转的范围。每项预测把局部实测值、基于实测的外推和仅有假设的部分写入 rationale；局部对照记录格式见[冻结输入](prediction.md#冻结输入)。
+
 ## 从请求得到 TTFT、TPOT、吞吐与 P99
 
 同一请求 $i$ 的有效首末 token 时间分别记为 $t_{1,i}$、$t_{N,i}$，客户端实际发送时刻为 $a_i$。按任务的流事件定义，$\mathrm{TTFT}_i=t_{1,i}-a_i$，$\mathrm{TPOT}_i=(t_{N,i}-t_{1,i})/(N_i-1)$，后式需要 $N_i>1$。把排队、调度、执行、传输的有效时间映射回这两个边界。逐请求 TPOT 的 P99 与所有 token 间隔的 P99 有不同的权重。服务端排队时间、prefill 时间、实际上新算的 KV token 数、抢占数可以解释偏差，客户端记录决定用户看到的延迟。[vLLM 官方指标定义](https://docs.vllm.ai/en/latest/usage/metrics/)

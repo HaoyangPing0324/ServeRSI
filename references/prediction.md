@@ -6,9 +6,25 @@ predict 的[性能估算方法](forecast-reasoning.md)列出各类候选的近�
 
 ## 冻结输入
 
-design 提交 plan.json。task 是持续调优的任务 ID，iteration 从 1 开始。hardware_id、framework 和 topology 描述固定的设备、运行时及资源互联条件，候选自身的 TP、DP、路由与实现差异写入对应的冻结版本。conditions 从压测归一化记录复制，含 model、resource_budget、workload、measurement。metric 是排序主指标，required_metrics 列出每个候选都需预测的其他指标。mechanisms 与 versions 按同一组六个 ID 记录改动机制和部署内容清单的 SHA-256。
+design 提交 plan.json。task 是持续调优的任务 ID，iteration 从 1 开始。hardware_id、framework 和 topology 描述任务共同的物理设备、参考运行时和可用互联。各候选实际的框架执行路径、布局、路由与实现写入各自的冻结版本和 designs。conditions 从压测归一化记录复制，含 model、resource_budget、workload、measurement。metric 是排序主指标，required_metrics 列出每个候选都需预测的其他指标。mechanisms 与 versions 按同一组六个 ID 记录改动机制和部署内容清单的 SHA-256。
 
 可用指标有 output_token_throughput_per_s，以及 TTFT、TPOT 的 mean、p50、p95、p99，如 p99_ttft_ms 和 mean_tpot_ms。TTFT 单位为 ms，TPOT 单位为 ms/token。若任务约定综合得分，可将同一固定公式及其参考值、单调正值变换登记在 conditions.objective_definition 中，用同一评分程序根据原始预测指标与实测指标分别计算 objective_index（越大越好）。将全部组成指标列入 required_metrics，保留各指标的预测误差。
+
+新调优计划使用 designs，以六个候选 ID 为键。每项的 parent、layout、configuration、framework、operator 均为描述实际设计的非空文本。layout 展开适用的 TP/PP/DP/EP、设备分工和路由，其余字段描述相对父版本的实质变化。额外设计维度可按需记录。续轮沿用项保持原设计与版本；历史格式的计划和数据库仍可读取。
+
+execute 使用真实分派入口或小规模调度回放，在联合预测前向 predict 提交通过正确性检查的局部结果。将局部记录放在 forecast.json 所在目录中，每个使用该结果的候选在 forecast.json 中填写 local_probes，例如：
+
+```json
+{"local_probes":[{"file":"probes/attention.json","sha256":"<该文件原始字节的 SHA-256>"}]}
+```
+
+attention.json 由执行方从实际测量生成，形式如下（示例数值仅展示单位与字段）。
+
+```json
+{"version":"<候选部署清单 SHA-256>","source":"measurement","kind":"kernel","conditions":"backend/version, device, dtype, shape, active batch, warmup and synchronization","metric":"median_kernel_time","unit":"us","baseline":48,"candidate":39,"correctness_passed":true}
+```
+
+记录中可同时保存实际调用路径、原始输出位置、重复样本及离散度。已有短测可在条件完全匹配时复用，注明原始来源和版本对应关系。冻结时校验记录摘要、候选版本和正确性状态。调度回放可记录等待或步长；零等待是有效值。正确性失败先修复或替换候选。计时模型驱动的局部仿真可作证据，设 source 为 simulation，并在 timing_model 中记录模型版本、延迟来源与假设；直接测得的耗时使用 measurement。缺少适用的局部证据时，在该候选的 probe_limit 写明具体缺口，例如目标拓扑缺跨节点通信轨迹；--joint-design 要求每项有 local_probes 或明确的 probe_limit。模拟回放和分析估计写入 rationale，注明输入、限制以及未验证的条件。端到端基准标签仅来自后续的 observe 或预先冻结的留出审计。
 
 predict 写 forecast.json。plan_sha256 绑定计划文件的原始字节，predictor.model 记录实际模型与推理设置，protocol 标识预测方法版本，session_id 记录本次角色会话。candidates 必须覆盖计划中的全部 ID。下例只展示一项的字段，实际提交完整候选池。rationale 记录基线依据、关键变化和不确定性，confidence 可取 low、medium 或 high，属于会话判断。
 
@@ -33,7 +49,7 @@ ranges 是可选的情形估计。每个区间包含本候选同单位的原始�
 每个 task 固定排序条件。续轮保留上一轮 carry 的两个版本，再加四个新版本，对六项重新预测。保留项也须按本轮可见证据重估。以不同 study ID 记录各轮。为每个授权可共享历史的范围使用单独数据库。
 
 ```bash
-python3 scripts/predict_serving.py --db "$DB" --study "$STUDY" predict --tuning-round \
+python3 scripts/predict_serving.py --db "$DB" --study "$STUDY" predict --tuning-round --joint-design \
   --plan "$PLAN" --forecast "$AGENT_FORECAST" > "$FROZEN_FORECAST"
 ```
 
@@ -89,4 +105,14 @@ thompson 策略采用后验抽样选择候选，其理论来源见 [Thompson (19
 
 普通研究轮的 `observe` 对同一候选的冻结预测和实测中位数配对计分。主指标使用冻结的 posterior_mean（启用 selection）或历史中位数纠偏（旧路径）。可用的辅助指标按同硬件、框架、拓扑、工作负载、预测模型与协议版本和机制的历史对数残差中位数纠偏，冷启动使用原始值。辅助指标只用于预测评估。每次重复都须提供 required_metrics 中的正实测值，其他辅助指标有可配对数据时计分。旧快照可在回放同一证据时为已有主指标计分，无法追溯的辅助预测留空。
 
-`predict_serving.py --db DB --study STUDY scorecard` 汇总该数据库中与 STUDY 同模型、同硬件的已计分候选，按指标和纠偏方法返回样本数、原始及纠偏的平均绝对误差、改善和平局数。TTFT、TPOT 单位为毫秒，输出吞吐单位为 token/s。重复提交相同证据不会增加样本数。该汇总反映实际选中并取得测量的候选。
+`predict_serving.py --db DB --study STUDY scorecard` 汇总该数据库中与 STUDY 同模型、同硬件的已计分候选，按指标和纠偏方法返回样本数、原始及纠偏的平均绝对误差、改善和平局数。TTFT、TPOT 单位为毫秒，输出吞吐单位为 token/s。重复提交相同证据不会增加样本数。该汇总反映实际选中并取得测量的候选。scorecard 同时给出平均绝对对数误差和有符号对数误差的中位数，定义为 log(预测/实测)。正值表示预测高于实测。observe、audit 和 audit-pool 的 dispatch 标明实际派工策略、首选与排序输入类型。随机键与 Thompson 抽样用于选型，点预测的误差仍按指定校正器配对计算。普通 audit 的成对一致数标为 scope_median。留出审计对实际测到的候选逐项返回原始/校正点预测误差，并按每种策略报告首选、可行性、卡时及距最佳可行项的差距。只测过赢家的样本受选择偏差影响。[Smith & Winkler, 2006](https://doi.org/10.1287/mnsc.1050.0451)
+
+### 经验是否改变了派工
+
+在计划中把一次有影响的经验绑定到已结算的来源 study，例如：
+
+```json
+{"experience_sources":["prior-study"],"transfer_predictions":{"prior-study":{"without_memory":"a","better":"b","worse":"a","rationale":"上一轮慢 rank 的通信落在关键路径上，本轮采用分层路由","reversal_condition":"若新布局下通信已被计算隐藏，优先级将反转"}}}
+```
+
+在看本轮真值前冻结上述判断，保留支持它的 trace 或局部记录引用。transfer-trust 输出原本拟选、经验偏好的候选、实际派工、反转条件及配对裁决。两份同条件、同版本真值齐备才判断优劣；单边有结果或并列保留未决。实际选项和反事实不同只说明决策有差异，须结合其他约束、抽样和配对裁决判断经验作用。这个做法借鉴 GEPA 的轨迹反馈。[Agrawal et al., 2026](https://proceedings.iclr.cc/paper_files/paper/2026/hash/0e9e708b6f48e14fd0ac29e167413f76-Abstract-Conference.html)

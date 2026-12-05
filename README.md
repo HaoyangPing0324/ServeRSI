@@ -51,11 +51,15 @@ Measuring the baseline, reconnecting, and retrying an interrupted run do not cou
 
 Parallel tasks claim different directions. One might investigate expert communication while another studies scheduler gaps. Each task ranks its own six candidates under a workload and primary metric chosen before the run. **Only the predicted winner receives an end-to-end hardware benchmark.** Two unmeasured candidates keep their frozen versions. The default retains ranks two and three; posterior policies select a pair using their joint uncertainty. In the next round they compete with four new proposals, and the prediction agent reassesses all six. The winner is adopted only if measurements satisfy the correctness and performance constraints. [Round commands and recovery](references/prediction.md)
 
+Each new candidate can choose its own TP/PP/DP/EP layout, replicas, routing, speculative decoding, KV policy, scheduler and kernels within the task's resource and evaluation constraints. Record the parent and the substantive change in each of the three layers. Before the joint forecast, run or reuse short operator comparisons and scheduler replays on representative shapes and mixed batches. Preserve their version, conditions, measurements and digest. For a layout with no representative small test, state the missing evidence and the condition that could reverse its rank. [Prediction inputs](references/prediction.md) · [Forecast reasoning](references/forecast-reasoning.md)
+
 ### What happens before a performance benchmark?
 
 Each task records one EvalScope accuracy baseline with the official configuration and reuses it across rounds. Before sending performance traffic, evaluate the selected candidate on the same dataset. The default permits a drop of 2 percentage points: a baseline of 84% requires at least 82%. Set `ACCURACY_MAX_DROP` when establishing the baseline to choose a different tolerance. [Benchmark workflow](benchmark/SKILL.md)
 
-After a valid benchmark, `observe` compares the frozen raw and corrected predictions with the same measurement. Run `python scripts/predict_serving.py --db DB --study STUDY scorecard` to see paired sample counts and mean absolute errors for available throughput, TTFT and TPOT measurements on the study’s model and hardware. [Prediction and feedback](references/prediction.md) · [Planning shared hardware measurements](references/shared-measurements.md)
+After a valid benchmark, `observe` compares the frozen raw and corrected predictions with the same measurement. Run `python scripts/predict_serving.py --db DB --study STUDY scorecard` to see paired sample counts, mean absolute errors, absolute log errors and signed log bias for available throughput, TTFT and TPOT measurements on the study’s model and hardware. [Prediction and feedback](references/prediction.md) · [Planning shared hardware measurements](references/shared-measurements.md)
+
+The audit identifies the policy that actually dispatched the candidate and distinguishes its random key or posterior draw from the calibrated point forecast. A held-out pool compares policies on the same six measured versions. To trace experience reuse, record the candidate preferred before consulting a prior study, the new preference and the condition that would reverse it. The transfer audit joins this record to dispatch and reports whether paired measurements support the claim. [Prediction audit](references/prediction.md)
 
 ### How are combined changes evaluated?
 
@@ -143,6 +147,12 @@ ServeRSI/
 - Define CUDA operator tasks and test correctness and local performance before promoting a candidate. [Kernel Design Agents](https://github.com/NVlabs/kda)
 - Maintain separate loops for inference optimization and knowledge improvement, with reviewable records of successes and failures. [InferRSI](https://github.com/InferMatrixLab/InferRSI)
 
+### Methods used by ServeRSI
+
+- Layout and latency forecasts combine placement and load sharing (Li et al., 2023), stage-specific queues and KV transfer (Zhong et al., 2024; Qin et al., 2025), and compute and interconnect reasoning from Uni³Sim (Yang et al., 2026; Zhu et al., 2026). Vidur and AIConfigurator inform the choice of measured anchors. [Forecast methods](references/forecast-reasoning.md)
+- Short tests bind an implementation to real workload shapes and correctness checks (Ouyang et al., 2025; Xing et al., 2026). Iteration-level scheduling, prefix sharing and draft verification inform which waits and committed tokens to measure (Yu et al., 2022; Zheng et al., 2024; Leviathan et al., 2023). [Joint validation](references/autotuning.md)
+- The selector uses joint Gaussian conditioning (Wilson et al., 2021) and optional Thompson sampling (Thompson, 1933). The measurement planner values information shared across candidates (Frazier et al., 2009). Held-out comparisons address selection bias (Smith & Winkler, 2006), and execution feedback informs subsequent proposals (Agrawal et al., 2026). [Selection](scripts/serving_selection.py) · [Measurement planning](references/shared-measurements.md) · [Experience and audit](references/prediction.md)
+
 <details>
 <summary>Frameworks, hardware tools, and upstream implementations</summary>
 
@@ -195,15 +205,70 @@ ServeRSI/
 
 ## References
 
-1. X. Xu et al., “Drafting Agents, Not Just Tokens: Speculative Recursive Self-Improvement for Agentic Systems,” *arXiv:2610.16491v2*, 2026. [arXiv](https://arxiv.org/abs/2610.16491v2)
-2. L. Ding et al., “Φ-Bench: Can Large Language Models Engineer the Infrastructure That Powers Them?” *arXiv:2609.10226*, 2026. [arXiv](https://arxiv.org/abs/2609.10226)
-3. A. Agrawal et al., “Vidur: A Large-Scale Simulation Framework for LLM Inference,” in *Proceedings of Machine Learning and Systems (MLSys)*, 2024. [Microsoft Research](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/)
-4. G. M. Amdahl, “Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities,” in *AFIPS Spring Joint Computer Conference*, 1967, pp. 483–485. [DOI](https://doi.org/10.1145/1465482.1465560)
-5. S. Williams, A. Waterman, and D. Patterson, “Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures,” University of California, Berkeley, Tech. Rep. UCB/EECS-2008-134, 2008. [Berkeley](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf)
-6. T. Dao, D. Y. Fu, S. Ermon, A. Rudra, and C. Ré, “FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,” in *Advances in Neural Information Processing Systems (NeurIPS)*, vol. 35, 2022. [arXiv](https://arxiv.org/abs/2205.14135)
-7. A. Agrawal et al., “Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 117–134. [USENIX](https://www.usenix.org/conference/osdi24/presentation/agrawal)
-8. W. Kwon et al., “Efficient Memory Management for Large Language Model Serving with PagedAttention,” in *29th ACM Symposium on Operating Systems Principles (SOSP)*, 2023, pp. 611–626. [DOI](https://doi.org/10.1145/3600006.3613165) · [arXiv](https://arxiv.org/abs/2309.06180)
-9. Y. Zhong et al., “DistServe: Disaggregating Prefill and Decoding for Goodput-Optimized Large Language Model Serving,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 193–210. [USENIX](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
-10. J. Dean and L. A. Barroso, “The Tail at Scale,” *Communications of the ACM*, vol. 56, no. 2, pp. 74–80, 2013. [DOI](https://doi.org/10.1145/2408776.2408794) · [Google Research](https://research.google/pubs/the-tail-at-scale/)
-11. J. D. C. Little, “A Proof for the Queuing Formula: L = λ W,” *Operations Research*, vol. 9, no. 3, pp. 383–387, 1961. [DOI](https://doi.org/10.1287/opre.9.3.383)
-12. W. R. Thompson, “On the Likelihood That One Unknown Probability Exceeds Another in View of the Evidence of Two Samples,” *Biometrika*, vol. 25, nos. 3–4, pp. 285–294, 1933. [DOI](https://doi.org/10.1093/biomet/25.3-4.285)
+- Agrawal, A., Kedia, N., Mohan, J., Panwar, A., Kwatra, N., Gulavani, B., Ramjee, R., and Tumanov, A. Vidur: A Large-Scale Simulation Framework For LLM Inference. *MLSys*, 2024. [Source](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/)
+
+- Agrawal, A., Kedia, N., Panwar, A., Mohan, J., Kwatra, N., Gulavani, B., Tumanov, A., and Ramjee, R. Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve. *OSDI*, pp. 117–134, 2024. [Source](https://www.usenix.org/conference/osdi24/presentation/agrawal)
+
+- Agrawal, L. A., Tan, S., Soylu, D., Ziems, N., Khare, R., Opsahl-Ong, K., Singhvi, A., Shandilya, H., Ryan, M. J., Jiang, M., Potts, C., Sen, K., Dimakis, A., Stoica, I., Klein, D., Zaharia, M., and Khattab, O. GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning. *ICLR*, pp. 8479–8565, 2026. [Source](https://proceedings.iclr.cc/paper_files/paper/2026/hash/0e9e708b6f48e14fd0ac29e167413f76-Abstract-Conference.html)
+
+- Amdahl, G. M. Validity of the single processor approach to achieving large scale computing capabilities. *AFIPS Spring Joint Computer Conference*, pp. 483–485, 1967. [Source](https://doi.org/10.1145/1465482.1465560)
+
+- Dao, T., Fu, D. Y., Ermon, S., Rudra, A., and Ré, C. FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness. *NeurIPS*, 2022. [Source](https://proceedings.neurips.cc/paper/2022/hash/67d57c32e20fd0a7a302cb81d36e40d5-Abstract-Conference.html)
+
+- Dean, J., and Barroso, L. A. The Tail at Scale. *Communications of the ACM, 56(2)*, pp. 74–80, 2013. [Source](https://doi.org/10.1145/2408776.2408794)
+
+- Ding, L., Wang, S., Huang, Y., Wan, F., Zhang, Y., Han, Q., Xu, Y., Zhang, F., Chu, X., You, G., Zhang, W., Jiang, D., and Zhang, Y. Φ-Bench: Can Large Language Models Engineer the Infrastructure That Powers Them? *arXiv:2609.10226*, 2026. [Source](https://arxiv.org/abs/2609.10226)
+
+- Frazier, P., Powell, W., and Dayanik, S. The Knowledge-Gradient Policy for Correlated Normal Beliefs. *INFORMS Journal on Computing, 21(4)*, pp. 599–613, 2009. [Source](https://doi.org/10.1287/ijoc.1080.0314)
+
+- HappyFox001. Super Reasoning Engine. *Software, GitHub*, revision a864c21, accessed December 6, 2026. [Source](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6)
+
+- InferMatrixLab. InferRSI. *Software, GitHub*, revision 51282aa, accessed December 6, 2026. [Source](https://github.com/InferMatrixLab/InferRSI/tree/51282aa876c203cd842f7b0ccbdf85a6d02716b2)
+
+- Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J., Zhang, H., and Stoica, I. Efficient Memory Management for Large Language Model Serving with PagedAttention. *SOSP*, pp. 611–626, 2023. [Source](https://doi.org/10.1145/3600006.3613165)
+
+- Leviathan, Y., Kalman, M., and Matias, Y. Fast Inference from Transformers via Speculative Decoding. *ICML*, pp. 19274–19286, 2023. [Source](https://proceedings.mlr.press/v202/leviathan23a.html)
+
+- Li, Z., Zheng, L., Zhong, Y., Liu, V., Sheng, Y., Jin, X., Huang, Y., Chen, Z., Zhang, H., Gonzalez, J. E., and Stoica, I. AlpaServe: Statistical Multiplexing with Model Parallelism for Deep Learning Serving. *OSDI*, pp. 663–679, 2023. [Source](https://www.usenix.org/conference/osdi23/presentation/li-zhouhan)
+
+- Little, J. D. C. A Proof for the Queuing Formula: L = λ W. *Operations Research, 9(3)*, pp. 383–387, 1961. [Source](https://doi.org/10.1287/opre.9.3.383)
+
+- ModelScope Team. EvalScope: Evaluation Framework for Large Models. *Software, GitHub*, 2024. [Source](https://github.com/modelscope/evalscope)
+
+- NVlabs. Kernel Design Agents. *Software, GitHub*, revision acdd793, accessed December 6, 2026. [Source](https://github.com/NVlabs/kda/tree/acdd79343c5e9d0c7cb96289f26fd3f1051ce785)
+
+- Ouyang, A., Guo, S., Arora, S., Zhang, A. L., Hu, W., Re, C., and Mirhoseini, A. KernelBench: Can LLMs Write Efficient GPU Kernels? *ICML, PMLR 267*, pp. 47356–47415, 2025. [Source](https://proceedings.mlr.press/v267/ouyang25a.html)
+
+- Qin, R., Li, Z., He, W., Cui, J., Ren, F., Zhang, M., Wu, Y., Zheng, W., and Xu, X. Mooncake: Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM Chatbot. *FAST*, pp. 155–170, 2025. [Source](https://www.usenix.org/conference/fast25/presentation/qin)
+
+- Smith, J. E., and Winkler, R. L. The Optimizer’s Curse: Skepticism and Postdecision Surprise in Decision Analysis. *Management Science, 52(3)*, pp. 311–322, 2006. [Source](https://doi.org/10.1287/mnsc.1050.0451)
+
+- Thompson, W. R. On the Likelihood That One Unknown Probability Exceeds Another in View of the Evidence of Two Samples. *Biometrika, 25(3/4)*, pp. 285–294, 1933. [Source](https://doi.org/10.1093/biomet/25.3-4.285)
+
+- Williams, S., Waterman, A., and Patterson, D. Roofline: An Insightful Visual Performance Model for Multicore Architectures. *Communications of the ACM, 52(4)*, pp. 65–76, 2009. [Source](https://doi.org/10.1145/1498765.1498785)
+
+- Wilson, J. T., Borovitskiy, V., Terenin, A., Mostowsky, P., and Deisenroth, M. P. Pathwise Conditioning of Gaussian Processes. *Journal of Machine Learning Research, 22(105)*, pp. 1–47, 2021. [Source](https://www.jmlr.org/papers/v22/20-1260.html)
+
+- Wu, P., and Xie, S. V*: Guided Visual Search as a Core Mechanism in Multimodal LLMs. *CVPR*, 2024. [Source](https://openaccess.thecvf.com/content/CVPR2024/html/Wu_V_Guided_Visual_Search_as_a_Core_Mechanism_in_Multimodal_CVPR_2024_paper.html)
+
+- Xing, S., Zhai, Y., Jiang, A., Dong, Y., Wu, Y., Ye, Z., Ruan, C. F., Huang, Y., Zhang, Y., Yin, L., Bayyapu, A., Ceze, L., and Chen, T. FlashInfer-Bench: Building the Virtuous Cycle for AI-driven LLM Systems. *MLSys*, pp. 2016–2064, 2026. [Source](https://proceedings.mlsys.org/paper_files/paper/2026/hash/37e44c4b5321605735be9761f9b758fc-Abstract-Conference.html)
+
+- Xu, T., Liu, Y., Lu, X., Zhao, Y., Zhou, X., Feng, A., Chen, Y., Shen, Y., Zhou, Q., Chen, X., Sherstyuk, I., Li, H., Thakkar, R., Hamm, B., Li, Y., Huang, X., Wu, W., Shanbhag, A., Kim, H., Chen, C., and Lai, J. AIConfigurator: Lightning-Fast Configuration Optimization for Multi-Framework LLM Serving. *arXiv:2601.06288*, 2026. [Source](https://arxiv.org/abs/2601.06288)
+
+- Xu, X., Cheng, K., Wang, H., Huang, Y., Xiao, Y., Chen, Z., Zhong, Z., Liu, X., Li, Y., Li, Q., Lv, H., Zhang, J., Jiang, J., and Lin, Z. Drafting Agents, Not Just Tokens: Speculative Recursive Self-Improvement for Agentic Systems. *arXiv:2610.16491v2*, 2026. [Source](https://arxiv.org/abs/2610.16491v2)
+
+- Yang, X., Zhu, Y., Xue, Y., Li, Z., Li, X., Wu, B., Li, W., Mao, Q., Li, B., Chen, X., Dai, G., Zhu, Z., Yang, H., Xie, Y., Zhu, Z., and Wang, Y. When Kernel Meets System: Chip-to-System Modeling across AI Hardware for LLM Serving. *IEEE Computer Architecture Letters*, pp. 1–4, 2026. [Source](https://doi.org/10.1109/LCA.2026.3752142)
+
+- Ye, Z., Chen, L., Lai, R., Lin, W., Zhang, Y., Wang, S., Chen, T., Kasikci, B., Grover, V., Krishnamurthy, A., and Ceze, L. FlashInfer: Efficient and Customizable Attention Engine for LLM Inference Serving. *MLSys*, 2025. [Source](https://proceedings.mlsys.org/paper_files/paper/2025/hash/dbf02b21d77409a2db30e56866a8ab3a-Abstract-Conference.html)
+
+- Yu, G.-I., Jeong, J. S., Kim, G.-W., Kim, S., and Chun, B.-G. Orca: A Distributed Serving System for Transformer-Based Generative Models. *OSDI*, pp. 521–538, 2022. [Source](https://www.usenix.org/conference/osdi22/presentation/yu)
+
+- Zhao, C., Xu, Z., Zhao, L., Li, J., Xu, C., Xu, A., Liu, S., Zhou, K., and Yu, K. DeepGEMM: Clean and Efficient BLAS Kernel Library on GPU. *Software, GitHub*, 2025. [Source](https://github.com/deepseek-ai/DeepGEMM)
+
+- Zhao, C., Zhou, S., Zhang, L., Deng, C., Xu, Z., Liu, Y., Yu, K., Li, J., and Zhao, L. DeepEP: An Efficient Expert-Parallel Communication Library. *Software, GitHub*, 2025. [Source](https://github.com/deepseek-ai/DeepEP)
+
+- Zheng, L., Yin, L., Xie, Z., Sun, C., Huang, J., Yu, C. H., Cao, S., Kozyrakis, C., Stoica, I., Gonzalez, J. E., Barrett, C., and Sheng, Y. SGLang: Efficient Execution of Structured Language Model Programs. *NeurIPS*, 2024. [Source](https://proceedings.neurips.cc/paper_files/paper/2024/hash/724be4472168f31ba1c9ac630f15dec8-Abstract-Conference.html)
+
+- Zhong, Y., Liu, S., Chen, J., Hu, J., Zhu, Y., Liu, X., Jin, X., and Zhang, H. DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving. *OSDI*, pp. 193–210, 2024. [Source](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
+
+- Zhu, Y., Yang, X., Li, Z., Wu, B., Li, B., Li, W., Dai, G., Jia, H., Deng, S., Yang, H., Xie, Y., Zhu, Z., and Wang, Y. Making Protocol Effects Explicit: LLM-to-Packet Simulation for Superpod Interconnect Exploration. *arXiv:2611.30191*, 2026. [Source](https://arxiv.org/abs/2611.30191)

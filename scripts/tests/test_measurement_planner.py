@@ -74,5 +74,9 @@ class MeasurementTests(unittest.TestCase):
                 db.execute("INSERT INTO tuning_rounds VALUES(?,?,?,?)",("task",i,k,'{"verdict":"accepted"}'))
                 db.execute("INSERT INTO observations VALUES(?,?,?,?,?,?)",(k,k,scope,"cache",0,k))
                 trust = transfer_trust(db,SimpleNamespace())[0]
+                decision = trust["decisions"][0]
+                self.assertEqual(decision["without_memory"], "b")
+                self.assertTrue(decision["differs_from_counterfactual"])
+                self.assertEqual(decision["pair_correct"], None if i == 1 else True)
                 self.assertEqual(trust["resolved"],i-1)
                 self.assertEqual(trust["weight"], .5 if i==1 else 2/3)
