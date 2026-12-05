@@ -139,11 +139,24 @@ ServeRSI/
 
 ## References
 
+1. X. Xu et al., “Drafting Agents, Not Just Tokens: Speculative Recursive Self-Improvement for Agentic Systems,” *arXiv:2610.16491v2*, 2026. [arXiv](https://arxiv.org/abs/2610.16491v2)
+2. L. Ding et al., “Φ-Bench: Can Large Language Models Engineer the Infrastructure That Powers Them?” *arXiv:2609.10226*, 2026. [arXiv](https://arxiv.org/abs/2609.10226)
+3. A. Agrawal et al., “Vidur: A Large-Scale Simulation Framework for LLM Inference,” in *Proceedings of Machine Learning and Systems (MLSys)*, 2024. [Microsoft Research](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/)
+4. G. M. Amdahl, “Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities,” in *AFIPS Spring Joint Computer Conference*, 1967, pp. 483–485. [DOI](https://doi.org/10.1145/1465482.1465560)
+5. S. Williams, A. Waterman, and D. Patterson, “Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures,” University of California, Berkeley, Tech. Rep. UCB/EECS-2008-134, 2008. [Berkeley](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf)
+6. T. Dao, D. Y. Fu, S. Ermon, A. Rudra, and C. Ré, “FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,” in *Advances in Neural Information Processing Systems (NeurIPS)*, vol. 35, 2022. [arXiv](https://arxiv.org/abs/2205.14135)
+7. A. Agrawal et al., “Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 117–134. [USENIX](https://www.usenix.org/conference/osdi24/presentation/agrawal)
+8. W. Kwon et al., “Efficient Memory Management for Large Language Model Serving with PagedAttention,” in *29th ACM Symposium on Operating Systems Principles (SOSP)*, 2023, pp. 611–626. [DOI](https://doi.org/10.1145/3600006.3613165) · [arXiv](https://arxiv.org/abs/2309.06180)
+9. Y. Zhong et al., “DistServe: Disaggregating Prefill and Decoding for Goodput-Optimized Large Language Model Serving,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 193–210. [USENIX](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
+10. J. Dean and L. A. Barroso, “The Tail at Scale,” *Communications of the ACM*, vol. 56, no. 2, pp. 74–80, 2013. [DOI](https://doi.org/10.1145/2408776.2408794) · [Google Research](https://research.google/pubs/the-tail-at-scale/)
+11. J. D. C. Little, “A Proof for the Queuing Formula: L = λ W,” *Operations Research*, vol. 9, no. 3, pp. 383–387, 1961. [DOI](https://doi.org/10.1287/opre.9.3.383)
+12. W. R. Thompson, “On the Likelihood That One Unknown Probability Exceeds Another in View of the Evidence of Two Samples,” *Biometrika*, vol. 25, nos. 3–4, pp. 285–294, 1933. [DOI](https://doi.org/10.1093/biomet/25.3-4.285)
+
+## Software and documentation
+
 - The prediction agent draws on request-level performance modeling to reason about prefill, decode and communication. Uni³Sim is a conceptual reference only. [Uni³Sim](https://github.com/thu-nics/uni3sim) · [Agent forecast protocol](references/prediction.md)
 - Define CUDA operator tasks and test correctness and local performance before promoting a candidate. [Kernel Design Agents](https://github.com/NVlabs/kda)
 - Maintain separate loops for inference optimization and knowledge improvement, with reviewable records of successes and failures. [InferRSI](https://github.com/InferMatrixLab/InferRSI)
-- Draft a dependent candidate while the design queue is idle, then revisit it once the preceding result is available. [SpecRSI](https://arxiv.org/abs/2610.16491v2)
-- Use fixed tasks, correctness thresholds, and observed outcomes to regression-test skill behavior. [Φ-Bench](https://arxiv.org/abs/2609.10226)
 
 <details>
 <summary>Frameworks, hardware tools, and upstream implementations</summary>
@@ -159,10 +172,8 @@ ServeRSI/
 
 ### Performance modeling and validation
 
-- Serving and operator models. [Vidur (MLSys)](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/) · [AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) · [Uni³Sim](https://github.com/thu-nics/uni3sim) · [Roofline](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf) · [FlashAttention](https://arxiv.org/abs/2205.14135)
-- Scheduling, KV memory and stage placement. [Sarathi-Serve (OSDI)](https://www.usenix.org/conference/osdi24/presentation/agrawal) · [PagedAttention](https://arxiv.org/abs/2309.06180) · [SGLang scheduling policy](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/schedule_policy.py) · [DistServe (OSDI)](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
-- Collective communication and slow ranks. [NCCL Tests bandwidth definitions](https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md) · [DeepEP](https://github.com/deepseek-ai/DeepEP) · [Ascend cluster analysis](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md)
-- Request metrics, tails and throughput. [vLLM production metrics](https://docs.vllm.ai/en/latest/usage/metrics/) · [The Tail at Scale](https://research.google/pubs/the-tail-at-scale/) · [Little (Operations Research)](https://doi.org/10.1287/opre.9.3.383)
+- Model sizing and cache-aware scheduling. [AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) · [SGLang scheduling policy](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/schedule_policy.py)
+- Collective bandwidth, slow ranks and request metrics. [NCCL Tests bandwidth definitions](https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md) · [Ascend cluster analysis](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md) · [vLLM production metrics](https://docs.vllm.ai/en/latest/usage/metrics/)
 - Estimate exposed bottlenecks, compare gains with baseline variation, and check fixed evaluation inputs. [Super Reasoning Engine](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6)
 
 ### Profiling and analysis

@@ -135,13 +135,26 @@ ServeRSI/
 | 分析已有数据 | [瓶颈判读](references/analysis-report.md) · [PyTorch 离线分析](profiling/torch-triage/README.md) · [Nsys 报告分析](profiling/nsight-systems/SKILL.md) |
 | 维护模板或工具 | [远端执行模板](scripts/templates/) · [生成与校验脚本](scripts/) · [离线测试](scripts/tests/) |
 
-## 参考资料
+## 参考文献
+
+1. X. Xu et al., “Drafting Agents, Not Just Tokens: Speculative Recursive Self-Improvement for Agentic Systems,” *arXiv:2610.16491v2*, 2026. [arXiv](https://arxiv.org/abs/2610.16491v2)
+2. L. Ding et al., “Φ-Bench: Can Large Language Models Engineer the Infrastructure That Powers Them?” *arXiv:2609.10226*, 2026. [arXiv](https://arxiv.org/abs/2609.10226)
+3. A. Agrawal et al., “Vidur: A Large-Scale Simulation Framework for LLM Inference,” in *Proceedings of Machine Learning and Systems (MLSys)*, 2024. [Microsoft Research](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/)
+4. G. M. Amdahl, “Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities,” in *AFIPS Spring Joint Computer Conference*, 1967, pp. 483–485. [DOI](https://doi.org/10.1145/1465482.1465560)
+5. S. Williams, A. Waterman, and D. Patterson, “Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures,” University of California, Berkeley, Tech. Rep. UCB/EECS-2008-134, 2008. [Berkeley](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf)
+6. T. Dao, D. Y. Fu, S. Ermon, A. Rudra, and C. Ré, “FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,” in *Advances in Neural Information Processing Systems (NeurIPS)*, vol. 35, 2022. [arXiv](https://arxiv.org/abs/2205.14135)
+7. A. Agrawal et al., “Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 117–134. [USENIX](https://www.usenix.org/conference/osdi24/presentation/agrawal)
+8. W. Kwon et al., “Efficient Memory Management for Large Language Model Serving with PagedAttention,” in *29th ACM Symposium on Operating Systems Principles (SOSP)*, 2023, pp. 611–626. [DOI](https://doi.org/10.1145/3600006.3613165) · [arXiv](https://arxiv.org/abs/2309.06180)
+9. Y. Zhong et al., “DistServe: Disaggregating Prefill and Decoding for Goodput-Optimized Large Language Model Serving,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 193–210. [USENIX](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
+10. J. Dean and L. A. Barroso, “The Tail at Scale,” *Communications of the ACM*, vol. 56, no. 2, pp. 74–80, 2013. [DOI](https://doi.org/10.1145/2408776.2408794) · [Google Research](https://research.google/pubs/the-tail-at-scale/)
+11. J. D. C. Little, “A Proof for the Queuing Formula: L = λ W,” *Operations Research*, vol. 9, no. 3, pp. 383–387, 1961. [DOI](https://doi.org/10.1287/opre.9.3.383)
+12. W. R. Thompson, “On the Likelihood That One Unknown Probability Exceeds Another in View of the Evidence of Two Samples,” *Biometrika*, vol. 25, nos. 3–4, pp. 285–294, 1933. [DOI](https://doi.org/10.1093/biomet/25.3-4.285)
+
+## 开源项目与技术文档
 
 - predict 会话借鉴请求级性能建模思路，分析预填充、解码与通信。Uni³Sim 仅作为方法参考。[Uni³Sim](https://github.com/thu-nics/uni3sim) · [AI 预测协议](references/prediction.md)
 - CUDA 算子的任务定义、正确性对照、微测与晋级方法。[Kernel Design Agents](https://github.com/NVlabs/kda)
 - 推理优化和知识改进的双循环，以及可复核的成功与失败记录。[InferRSI](https://github.com/InferMatrixLab/InferRSI)
-- 设计队列空闲时起草依赖前序结果的候选，待验证后再决定采用。[SpecRSI](https://arxiv.org/abs/2610.16491v2)
-- 用固定任务、正确性门槛和实际结果检验优化能力，供 skill 行为回归参考。[Φ-Bench](https://arxiv.org/abs/2609.10226)
 
 <details>
 <summary>更多框架、硬件、性能工具与上游实现</summary>
@@ -157,10 +170,8 @@ ServeRSI/
 
 ### 性能建模与实验验收
 
-- 服务与算子建模。[Vidur，MLSys](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/) · [AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) · [Uni³Sim](https://github.com/thu-nics/uni3sim) · [Roofline](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf) · [FlashAttention](https://arxiv.org/abs/2205.14135)
-- 调度、KV 缓存与阶段部署。[Sarathi-Serve，OSDI](https://www.usenix.org/conference/osdi24/presentation/agrawal) · [PagedAttention](https://arxiv.org/abs/2309.06180) · [SGLang 缓存与调度实现](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/schedule_policy.py) · [DistServe，OSDI](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
-- 集合通信、专家并行与慢 rank。[NCCL Tests 带宽定义](https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md) · [DeepEP 的 dispatch 与 combine](https://github.com/deepseek-ai/DeepEP) · [Ascend msprof-analyze 集群分析指南](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md)
-- 请求指标、尾延迟与吞吐。[vLLM 官方指标定义](https://docs.vllm.ai/en/latest/usage/metrics/) · [The Tail at Scale](https://research.google/pubs/the-tail-at-scale/) · [Little，Operations Research](https://doi.org/10.1287/opre.9.3.383)
+- 部署性能估算与缓存感知调度。 [AIConfigurator](https://github.com/ai-dynamo/aiconfigurator) · [SGLang 缓存与调度实现](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/schedule_policy.py)
+- 集合通信带宽、慢 rank 与请求级指标。 [NCCL Tests 带宽定义](https://github.com/NVIDIA/nccl-tests/blob/master/doc/PERFORMANCE.md) · [Ascend msprof-analyze 集群分析指南](https://github.com/Ascend/msprof-analyze/blob/master/docs/en/user_guide/cluster_analyse_instruct.md) · [vLLM 官方指标定义](https://docs.vllm.ai/en/latest/usage/metrics/)
 - [Super Reasoning Engine](https://github.com/HappyFox001/Super-Reasoning-Engine/tree/a864c213000fc776a99d0d916019ae3d18d376a6) — 借鉴瓶颈收益估算、基线波动判断和固定评测输入检查，适配多平台联合候选。
 
 ### 性能采集与分析

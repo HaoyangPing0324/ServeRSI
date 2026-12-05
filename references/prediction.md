@@ -69,6 +69,8 @@ python3 scripts/predict_serving.py --db "$DB" --study "$STUDY" finish --candidat
 - 可选 max_mean_latency_ms 以 mean_ttft_ms 或 mean_tpot_ms 为键，先按AI 预测的均值检查上限；仍须用真机验收质量及约定的尾延迟。可选 card_hours 给出六个候选的正数卡时估计，并以 incumbent 给出同条件已测基线指标。按正向改善/预计卡时排序；无正向改善时优先退化最少者。random 在满足相同筛选条件的候选中等概率选择。未提供成本时按目标指标排序。各策略共用相同的预测前正确性预检、候选和限制。
 - analyze 可执行 `predict_serving.py --db DB --study STUDY experience --mechanism MECHANISM` 读取已封存记录（此查询跨 study）。design 在预测前将影响提案的来源 study ID 写入 experience_sources。新策略轮次 finish 另传 `--experience detail.json`，如 `{"baseline":"baseline-version","reason":"no_gain","used_studies":[]}`。accepted 对应 improvement；rejected 对应 no_gain、slo_violation 或 quality_failure；validation_failed 对应 deployment_failure、quality_failure 或 measurement_failure。参照版本、适用范围、原始/实测指标和证据摘要可按机制导出；失败不自动禁用该方向。
 
+thompson 策略采用后验抽样选择候选，其理论来源见 [Thompson (1933)](https://doi.org/10.1093/biomet/25.3-4.285)。
+
 ### 六候选留出审计
 
 使用独立 audit task ID、iteration=1 和 selection.audit_pool=true 冻结一池六项；相同历史的策略均在结果揭晓前完成选择。execute 对每项分别运行 `benchmark_test.sh audit-round FORECAST STUDY CANDIDATE VERSION_MANIFEST`。普通 tuning-round 继续只允许派发冻结冠军。持久保存这份预测及六份完整结果。
