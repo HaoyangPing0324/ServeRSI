@@ -135,21 +135,6 @@ ServeRSI/
 | 分析已有数据 | [瓶颈判读](references/analysis-report.md) · [PyTorch 离线分析](profiling/torch-triage/README.md) · [Nsys 报告分析](profiling/nsight-systems/SKILL.md) |
 | 维护模板或工具 | [远端执行模板](scripts/templates/) · [生成与校验脚本](scripts/) · [离线测试](scripts/tests/) |
 
-## 参考文献
-
-1. X. Xu et al., “Drafting Agents, Not Just Tokens: Speculative Recursive Self-Improvement for Agentic Systems,” *arXiv:2610.16491v2*, 2026. [arXiv](https://arxiv.org/abs/2610.16491v2)
-2. L. Ding et al., “Φ-Bench: Can Large Language Models Engineer the Infrastructure That Powers Them?” *arXiv:2609.10226*, 2026. [arXiv](https://arxiv.org/abs/2609.10226)
-3. A. Agrawal et al., “Vidur: A Large-Scale Simulation Framework for LLM Inference,” in *Proceedings of Machine Learning and Systems (MLSys)*, 2024. [Microsoft Research](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/)
-4. G. M. Amdahl, “Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities,” in *AFIPS Spring Joint Computer Conference*, 1967, pp. 483–485. [DOI](https://doi.org/10.1145/1465482.1465560)
-5. S. Williams, A. Waterman, and D. Patterson, “Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures,” University of California, Berkeley, Tech. Rep. UCB/EECS-2008-134, 2008. [Berkeley](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf)
-6. T. Dao, D. Y. Fu, S. Ermon, A. Rudra, and C. Ré, “FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,” in *Advances in Neural Information Processing Systems (NeurIPS)*, vol. 35, 2022. [arXiv](https://arxiv.org/abs/2205.14135)
-7. A. Agrawal et al., “Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 117–134. [USENIX](https://www.usenix.org/conference/osdi24/presentation/agrawal)
-8. W. Kwon et al., “Efficient Memory Management for Large Language Model Serving with PagedAttention,” in *29th ACM Symposium on Operating Systems Principles (SOSP)*, 2023, pp. 611–626. [DOI](https://doi.org/10.1145/3600006.3613165) · [arXiv](https://arxiv.org/abs/2309.06180)
-9. Y. Zhong et al., “DistServe: Disaggregating Prefill and Decoding for Goodput-Optimized Large Language Model Serving,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 193–210. [USENIX](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
-10. J. Dean and L. A. Barroso, “The Tail at Scale,” *Communications of the ACM*, vol. 56, no. 2, pp. 74–80, 2013. [DOI](https://doi.org/10.1145/2408776.2408794) · [Google Research](https://research.google/pubs/the-tail-at-scale/)
-11. J. D. C. Little, “A Proof for the Queuing Formula: L = λ W,” *Operations Research*, vol. 9, no. 3, pp. 383–387, 1961. [DOI](https://doi.org/10.1287/opre.9.3.383)
-12. W. R. Thompson, “On the Likelihood That One Unknown Probability Exceeds Another in View of the Evidence of Two Samples,” *Biometrika*, vol. 25, nos. 3–4, pp. 285–294, 1933. [DOI](https://doi.org/10.1093/biomet/25.3-4.285)
-
 ## 开源项目与技术文档
 
 - predict 会话借鉴请求级性能建模思路，分析预填充、解码与通信。Uni³Sim 仅作为方法参考。[Uni³Sim](https://github.com/thu-nics/uni3sim) · [AI 预测协议](references/prediction.md)
@@ -205,3 +190,18 @@ ServeRSI/
 - ServeRSI 调优流程 · [选择与验证方法](references/optimization-sources.md)
 
 </details>
+
+## 参考文献
+
+1. X. Xu et al., “Drafting Agents, Not Just Tokens: Speculative Recursive Self-Improvement for Agentic Systems,” *arXiv:2610.16491v2*, 2026. [arXiv](https://arxiv.org/abs/2610.16491v2)
+2. L. Ding et al., “Φ-Bench: Can Large Language Models Engineer the Infrastructure That Powers Them?” *arXiv:2609.10226*, 2026. [arXiv](https://arxiv.org/abs/2609.10226)
+3. A. Agrawal et al., “Vidur: A Large-Scale Simulation Framework for LLM Inference,” in *Proceedings of Machine Learning and Systems (MLSys)*, 2024. [Microsoft Research](https://www.microsoft.com/en-us/research/publication/vidur-a-large-scale-simulation-framework-for-llm-inference/)
+4. G. M. Amdahl, “Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities,” in *AFIPS Spring Joint Computer Conference*, 1967, pp. 483–485. [DOI](https://doi.org/10.1145/1465482.1465560)
+5. S. Williams, A. Waterman, and D. Patterson, “Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures,” University of California, Berkeley, Tech. Rep. UCB/EECS-2008-134, 2008. [Berkeley](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf)
+6. T. Dao, D. Y. Fu, S. Ermon, A. Rudra, and C. Ré, “FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness,” in *Advances in Neural Information Processing Systems (NeurIPS)*, vol. 35, 2022. [arXiv](https://arxiv.org/abs/2205.14135)
+7. A. Agrawal et al., “Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 117–134. [USENIX](https://www.usenix.org/conference/osdi24/presentation/agrawal)
+8. W. Kwon et al., “Efficient Memory Management for Large Language Model Serving with PagedAttention,” in *29th ACM Symposium on Operating Systems Principles (SOSP)*, 2023, pp. 611–626. [DOI](https://doi.org/10.1145/3600006.3613165) · [arXiv](https://arxiv.org/abs/2309.06180)
+9. Y. Zhong et al., “DistServe: Disaggregating Prefill and Decoding for Goodput-Optimized Large Language Model Serving,” in *18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)*, 2024, pp. 193–210. [USENIX](https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin)
+10. J. Dean and L. A. Barroso, “The Tail at Scale,” *Communications of the ACM*, vol. 56, no. 2, pp. 74–80, 2013. [DOI](https://doi.org/10.1145/2408776.2408794) · [Google Research](https://research.google/pubs/the-tail-at-scale/)
+11. J. D. C. Little, “A Proof for the Queuing Formula: L = λ W,” *Operations Research*, vol. 9, no. 3, pp. 383–387, 1961. [DOI](https://doi.org/10.1287/opre.9.3.383)
+12. W. R. Thompson, “On the Likelihood That One Unknown Probability Exceeds Another in View of the Evidence of Two Samples,” *Biometrika*, vol. 25, nos. 3–4, pp. 285–294, 1933. [DOI](https://doi.org/10.1093/biomet/25.3-4.285)
