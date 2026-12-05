@@ -1,6 +1,6 @@
 interface:
   display_name: "ServeRSI"
-  short_description: "编排多智能体探索推理优化方向，结合仿真、真机验证与跨任务经验改进调优决策"
+  short_description: "编排多智能体探索推理优化方向，结合 AI 性能预测、真机验证与跨任务经验改进调优决策"
   icon_small: "./assets/icon.png"
   icon_large: "./assets/mark.png"
   default_prompt: "使用 $serve-rsi，按我的目标开展推理部署、压测、性能分析或调优。"

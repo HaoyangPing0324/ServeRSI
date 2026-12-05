@@ -30,14 +30,10 @@ class WorkflowTests(unittest.TestCase):
                     mechanisms={"A":"fusion","B":"queue"})
         with tempfile.TemporaryDirectory() as directory, connect(":memory:") as db:
             root = Path(directory)
-            cells = []
-            for candidate,raw in (("A",100),("B",110)):
-                path = root / candidate
-                path.write_text(json.dumps({"execution_provenance":{
-                    "performance_timing_status":"projected_by_midlayer","loaded_hardware_ids":["target"]},
-                    "main_chain_status":{"status":"executed"}, "metrics":{plan["metric"]:raw}}))
-                cells.append(dict(cell_id=candidate,status="success",output=str(path)))
-            summary = dict(version=9,mode="cpu_run",cells=cells)
+            summary = dict(predictor=dict(model="predictor", protocol="v1", session_id="role"),
+                           candidates={key:dict(confidence="medium", rationale="test baseline",
+                                                metrics={plan["metric"]:raw})
+                                       for key,raw in (("A",100),("B",110))})
             for i in range(4):
                 report = freeze(db,str(i),plan,summary,dict(revision="v1"))
                 if i == 3:
@@ -60,4 +56,4 @@ class WorkflowTests(unittest.TestCase):
             plan["framework"] = "engine@2"
             self.assertEqual(freeze(db,"new",plan,summary,dict(revision="v1"))["candidates"]["A"]["history"],0)
             plan["hardware_id"] = "other"
-            self.assertEqual(freeze(db,"other",plan,summary,dict(revision="v1"))["candidates"]["B"]["status"],"hardware_mismatch")
+            self.assertEqual(freeze(db,"other",plan,summary,dict(revision="v1"))["candidates"]["B"]["history"],0)

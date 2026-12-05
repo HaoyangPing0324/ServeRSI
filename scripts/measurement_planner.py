@@ -27,7 +27,7 @@ def profile(db, spec, collect):
     identity = spec["identity"]
     if not all(isinstance(identity.get(k), str) and identity[k].strip()
                for k in ("hardware", "runtime", "topology", "revision")):
-        raise ValueError("profile needs exact hardware/runtime/topology/simulator revision")
+        raise ValueError("profile needs exact hardware/runtime/topology/forecast protocol revision")
     db.execute("CREATE TABLE IF NOT EXISTS profile_data (key TEXT PRIMARY KEY, data TEXT NOT NULL)")
     fields = {}
     for name, recipe in spec["fields"].items():
@@ -171,21 +171,14 @@ def settle(db, bundle):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", required=True)
-    parser.add_argument("command", choices=("profile","reserve","settle","sensitivity","prepare-sensitivity"))
+    parser.add_argument("command", choices=("profile","reserve","settle"))
     parser.add_argument("input", type=Path)
     parser.add_argument("--collect", metavar="FIELD", help="execute one configured probe")
     args = parser.parse_args()
     try:
         bundle = json.loads(args.input.read_text())
         with sqlite3.connect(args.db, timeout=60) as db:
-            if args.command == "prepare-sensitivity":
-                from hardware_sensitivity import prepare
-                result = prepare(bundle, args.input.resolve().parent)
-            elif args.command == "sensitivity":
-                from hardware_sensitivity import sensitivity
-                result = sensitivity(bundle, args.input.resolve().parent)
-                result["expected_gain"] = information(result["tasks"])
-            elif args.command == "profile":
+            if args.command == "profile":
                 result = profile(db, bundle, args.collect)
             elif args.command == "reserve":
                 result = plan(db, bundle)

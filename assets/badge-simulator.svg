@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="145" height="24" viewBox="0 0 145 24" role="img" aria-label="Simulator: Uni³Sim">
-  <title>Simulator: Uni³Sim</title>
-  <rect width="145" height="24" rx="5" fill="#ae4915"/>
-  <path d="M5 0H82V24H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5Z" fill="#31474d"/>
-  <g transform="translate(7 4)" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m1 10 3-4 3 5 4-8 3 4"/></g>
-  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="11">
-    <text x="28" y="16">Simulator</text><text x="113.5" y="16" text-anchor="middle">Uni³Sim</text>
-  </g>
-</svg>

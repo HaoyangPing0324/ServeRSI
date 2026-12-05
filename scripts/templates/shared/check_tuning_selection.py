@@ -12,7 +12,7 @@ def check(forecast, study, candidate, manifest, audit=False):
     if forecast["study"] != study or (not audit and forecast["benchmark"] != candidate):
         raise ValueError("expected the frozen Top 1 candidate for the current study")
     if forecast["versions"][candidate] != hashlib.sha256(manifest.read_bytes()).hexdigest():
-        raise ValueError("deployed version manifest differs from the simulated winner")
+        raise ValueError("deployed version manifest differs from the frozen candidate")
 
 
 if __name__ == "__main__":

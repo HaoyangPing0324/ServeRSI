@@ -2,12 +2,11 @@
 
 <h1 align="center">Multi-agent tuning for LLM serving</h1>
 
-<p align="center">Agents explore different optimizations in parallel and use Uni³Sim to choose what to benchmark.<br>Hardware measurements refine both the tuning rules and the next round of predictions.</p>
+<p align="center">Agents explore serving optimizations in parallel. A dedicated prediction agent estimates each candidate’s performance before hardware testing.<br>Hardware measurements refine both the tuning rules and the next round of predictions.</p>
 
 <p align="center">
   <a href="https://github.com/HaoyangPing0324/ServeRSI/releases"><img src="assets/badge-release.svg" alt="GitHub Releases" height="22"></a>
   &nbsp;<a href="platforms/README.md"><img src="assets/badge-engines.svg" alt="SGLang and vLLM" height="22"></a>
-  &nbsp;<a href="references/prediction.md"><img src="assets/badge-simulator.svg" alt="Uni³Sim" height="22"></a>
 </p>
 
 <p align="center"><strong>English</strong> &nbsp;·&nbsp; <a href="README.zh-CN.md">简体中文</a></p>
@@ -45,12 +44,12 @@ Measuring the baseline, reconnecting, and retrying an interrupted run do not cou
 | Deploy and measure a baseline | Start the service for the target platform and framework version, then send a real generation request. Disable prefix caching for the first baseline and benchmark at concurrency 1, 2, 4, 8, 16, and 32 by default. | Inputs, outputs, successful requests, actual token counts, throughput, and latency. |
 | Profile | Use Nsight Systems on NVIDIA, or `torch.profiler` with the corresponding device backend on other platforms. Capture prefill and decode separately for disaggregated deployments. | Inspect each role and rank to identify exposed compute, communication, and host waits on the request’s critical path. |
 | Design and test candidates | Design each tuning candidate with substantive changes to configuration, framework execution, and operator implementation or dispatch. Verify all three on the measured version. Test operators at observed shapes, dtypes, and dispatch paths. Replay a scheduler step or use the smallest service workload that exercises coupled settings. | Check correctness first, then determine whether the local gain exceeds measurement variation. |
-| Predict and benchmark | Freeze Uni³Sim predictions, rank six candidates, and benchmark the leader at the concurrency levels specified for the experiment. | Match each level to its baseline. Check request and token counts, throughput, time to first token (TTFT), time per output token (TPOT), and tail latency. |
+| Predict and benchmark | Freeze the prediction agent’s estimates and assumptions, rank six candidates, and benchmark the leader at the concurrency levels specified for the experiment. | Match each level to its baseline. Check request and token counts, throughput, time to first token (TTFT), time per output token (TPOT), and tail latency. |
 | Reuse experience | Record successes, failures, and inconclusive results. Share applicable findings with other tasks and regression-test proposed changes to the skill’s tuning rules. | Preserve the evidence, its scope, and the selected version. Use the original stopping condition to decide whether to continue. |
 
 ### How does a round choose what to benchmark?
 
-Parallel tasks claim different directions. One might investigate expert communication while another studies scheduler gaps. Each task ranks its own six candidates under a workload and primary metric chosen before the run. **Only the predicted winner receives an end-to-end hardware benchmark.** Two unmeasured candidates keep their frozen versions. The default retains ranks two and three; posterior policies select a pair using their joint uncertainty. In the next round they compete with four new proposals, and all six are simulated again. The winner is adopted only if measurements satisfy the correctness and performance constraints. [Round commands and recovery](references/prediction.md)
+Parallel tasks claim different directions. One might investigate expert communication while another studies scheduler gaps. Each task ranks its own six candidates under a workload and primary metric chosen before the run. **Only the predicted winner receives an end-to-end hardware benchmark.** Two unmeasured candidates keep their frozen versions. The default retains ranks two and three; posterior policies select a pair using their joint uncertainty. In the next round they compete with four new proposals, and the prediction agent reassesses all six. The winner is adopted only if measurements satisfy the correctness and performance constraints. [Round commands and recovery](references/prediction.md)
 
 ### What happens before a performance benchmark?
 
@@ -64,7 +63,7 @@ The agents compare baseline and candidate profiling windows under the same load.
 
 The winning configuration gets one end-to-end benchmark sweep with profiling off. The report gives the measured throughput and latency at each concurrency level. If several changes affect the same wait, the report associates them with the same evidence. It records local improvements, regressions, and inconclusive results separately. [Evaluating combined changes](references/autotuning.md#联合方案的效果验收)
 
-**How does prediction improve?** ServeRSI saves the original forecast before benchmarking. Measurements from comparable hardware, framework, topology, and workload settings then calibrate later forecasts. If Uni³Sim cannot model a path, the agents record the coverage gap and correct the mapping or propose a supported candidate before ranking all six. [Prediction and feedback](references/prediction.md)
+**How does prediction improve?** ServeRSI saves the original forecast before benchmarking. Measurements from comparable hardware, framework, topology, and workload settings then calibrate later forecasts. The prediction agent estimates throughput, TTFT and TPOT at the requested statistics, including tail latency. It starts from the available baseline and reasons about queueing, prefill, decode and communication. On unfamiliar hardware it records its assumptions and confidence. The agent can use a critical-path estimate, a bandwidth bound or a request-level tail distribution and record what would change the ranking. The workflow uses the active harness and the Python standard library. [Forecasting methods and sources](references/forecast-reasoning.md) [Prediction and feedback](references/prediction.md)
 
 ## Agent roles
 
@@ -79,10 +78,10 @@ flowchart TD
     C <-->|Assignments and results| S
     S --- D["design · configuration, code, and reports"]
     S --- E["execute · local checks and service benchmarks"]
-    S --- P["predict · CPU simulation and forecast calibration"]
+    S --- P["predict · AI performance forecasts and calibration"]
 ```
 
-Codex gives each role a separately addressable, resumable session with its own instructions, stage inputs, and contact points. ChatGPT requires a session tool or authorized bridge that can route messages and retrieve results.
+Codex CLI and DeepSeek Harness (DSH) give each role a separate session. The scheduler records its ID and resumes that session with the next stage inputs. ChatGPT requires a session tool or authorized bridge that can route messages and retrieve results.
 
 Tasks can run concurrently on the same accelerator model. For example, on four H20 servers, task A can use two while task B uses the other two. The scheduler reserves hosts, devices, topology, and isolated measurement resources. One execution session can launch, track, and validate multiple background jobs. While A is running, the designer works on ready tasks such as B before drafting any follow-up that depends on A’s outcome. [Roles and permissions](multi-agent/README.md) · [Session communication](multi-agent/codex-chatgpt-sessions.md) · [Scheduling and recovery](multi-agent/task-pipeline.md)
 
@@ -140,7 +139,7 @@ ServeRSI/
 
 ## References
 
-- Run CPU simulations for supported hardware and execution paths, preserve raw predictions, and calibrate candidate rankings against measurements. [Uni³Sim](https://github.com/thu-nics/uni3sim)
+- The prediction agent draws on request-level performance modeling to reason about prefill, decode and communication. Uni³Sim is a conceptual reference only. [Uni³Sim](https://github.com/thu-nics/uni3sim) · [Agent forecast protocol](references/prediction.md)
 - Define CUDA operator tasks and test correctness and local performance before promoting a candidate. [Kernel Design Agents](https://github.com/NVlabs/kda)
 - Maintain separate loops for inference optimization and knowledge improvement, with reviewable records of successes and failures. [InferRSI](https://github.com/InferMatrixLab/InferRSI)
 - Draft a dependent candidate while the design queue is idle, then revisit it once the preceding result is available. [SpecRSI](https://arxiv.org/abs/2610.16491v2)

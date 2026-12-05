@@ -2,12 +2,11 @@
 
 <h1 align="center">多智能体协作调优大模型推理服务</h1>
 
-<p align="center">多个智能体并行探索不同优化方向，使用 Uni³Sim 筛选方案，再用真机验证。<br>每轮实测都用于改进调优经验和性能预测。</p>
+<p align="center">多个智能体并行探索推理服务的优化方向，由独立 predict 会话估计候选性能，再用真机验证。<br>每轮实测都用于改进调优经验和性能预测。</p>
 
 <p align="center">
   <a href="https://github.com/HaoyangPing0324/ServeRSI/releases"><img src="assets/badge-release.svg" alt="GitHub Releases" height="22"></a>
   &nbsp;<a href="platforms/README.md"><img src="assets/badge-engines.svg" alt="SGLang and vLLM" height="22"></a>
-  &nbsp;<a href="references/prediction.md"><img src="assets/badge-simulator.svg" alt="Uni³Sim" height="22"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong></p>
@@ -45,12 +44,12 @@ $serve-rsi 启动这个实验，优化 3 轮。
 | 部署与基线 | 按目标平台和框架版本启动服务，发起真实生成请求。首次基线关闭 prefix cache，默认测请求并发 1、2、4、8、16、32。 | 记录输入、输出、成功请求数、实际 token 数、吞吐和延迟。 |
 | Profiling | NVIDIA 直接采 **Nsight Systems**；其他平台走 **torch.profiler 及对应设备后端**。P/D 分离部署分别采集 prefill 和 decode。 | 逐角色、逐 rank 验收窗口，分析计算、通信与主机等待在请求关键路径上暴露了多久。 |
 | 设计与小测 | 每个调优候选针对瓶颈联合改变配置、框架执行路径和算子实现或分派，实测版本逐层核验。算子使用真实 shape、dtype 和分派路径对照；框架可回放调度或迭代；耦合参数使用能触发差异的最小服务片段。 | 先通过正确性检查，再确认局部收益超过测量波动。 |
-| 预测与端到端复测 | 对可建模的候选冻结 Uni³Sim 预测。按校正预测选出 Top 3，只将第 1 名送测，按用户约定的并发档位复测，与基线同档比较。 | 固定输入、计时和计数口径，核对成功数和 token 量，观察吞吐、首 token 延迟（TTFT）、逐 token 耗时（TPOT）及尾延迟。 |
+| 预测与端到端复测 | 冻结 predict 会话给出的候选性能估计及假设。按校正预测选出 Top 3，只将第 1 名送测，按用户约定的并发档位复测，与基线同档比较。 | 固定输入、计时和计数口径，核对成功数和 token 量，观察吞吐、首 token 延迟（TTFT）、逐 token 耗时（TPOT）及尾延迟。 |
 | 经验回流（RSI） | 每轮登记成功、失败和证据不足的结论，通知可迁移的任务。可复核经验经回归后更新对应 skill 规则。 | 按启动时的 goal 决定是否续轮；保留证据、适用条件和最终采用的版本。 |
 
 ### 每轮怎样从 6 个方案选出 1 个真机验证？
 
-并行任务先认领不同的探索方向，例如一组研究专家通信，另一组研究调度空泡。每个任务独立排名，首轮提出同一方向下的 6 个不同方案，按预先选定的负载与主指标运行 Uni³Sim。只对预测第 1 名执行同负载端到端验证。保留两个未测候选的冻结版本。默认取第 2、3 名；后验策略按候选之间的联合不确定性选取。下一轮用这 2 个未实测方案和 4 个新方案重新仿真、排名。只有实测满足正确性与性能约束，才采用新版本。达到启动时约定的停止条件即可收尾。[轮次命令与恢复](references/prediction.md)
+并行任务先认领不同的探索方向，例如一组研究专家通信，另一组研究调度空泡。每个任务独立排名，首轮提出同一方向下的 6 个不同方案，由 predict 按预先选定的负载与主指标逐项估计性能。只对预测第 1 名执行同负载端到端验证。保留两个未测候选的冻结版本。默认取第 2、3 名；后验策略按候选之间的联合不确定性选取。下一轮用这 2 个未实测方案和 4 个新方案重新估计、排名。只有实测满足正确性与性能约束，才采用新版本。达到启动时约定的停止条件即可收尾。[轮次命令与恢复](references/prediction.md)
 
 ### 压测前怎样验证准确率？
 
@@ -64,7 +63,7 @@ $serve-rsi 启动这个实验，优化 3 轮。
 
 每轮预测第 1 名只跑一套关闭采集的端到端压测，按档位报告实际吞吐和延迟变化。多项改动作用于同一段等待时，关联到同一份证据；默认不为拆分贡献追加实机消融。[联合效果验收](references/autotuning.md#联合方案的效果验收)
 
-**预测如何纠正？** 压测前保存原始预测；压测后以同卡型、框架、拓扑和负载下的实测反馈校正后续估计。正常压测即可积累反馈。无法建模的路径单列为覆盖缺口，修正映射或补充可建模方案后再排满 6 项。[预测命令与反馈口径](references/prediction.md)
+**预测如何纠正？** 压测前保存原始预测；压测后以同卡型、框架、拓扑和负载下的实测反馈校正后续估计。正常压测即可积累反馈。predict 从可用基线出发，分析排队、预填充、解码和通信，估计约定的吞吐、TTFT、TPOT 及尾延迟。遇到新硬件时写出假设和置信度。会话可按证据选用关键路径估算、带宽界或请求级尾分布，并说明哪项假设会改变排名。预测流程使用当前 Harness 和 Python 标准库。[性能估算方法与来源](references/forecast-reasoning.md)[预测命令与反馈口径](references/prediction.md)
 
 ## 角色与会话
 
@@ -79,10 +78,10 @@ flowchart TD
     C <-->|派工与验收结果| S
     S --- D["design · 配置、源码、报告"]
     S --- E["execute · 小测、服务压测与验收"]
-    S --- P["predict · CPU 仿真与误差校正"]
+    S --- P["predict · AI 性能预测与误差校正"]
 ```
 
-Codex 为每个角色绑定一个独立、可恢复的会话，只下发该角色的指引、阶段输入和相邻会话地址。ChatGPT 端需要能定向投递并取回结果的会话工具或获授权桥接端。同卡型也可以同时压测：例如四台 H20 中，A 使用两台，B 可在另两台上启动。scheduler 按具体主机、卡、拓扑和测量隔离要求预留资源，同一个 execute 会话分别启动、跟踪和验收后台作业。压测 A 时，design 优先处理已就绪的 B；只有设计队列清空才投机起草依赖 A 的后继。[角色权限](multi-agent/README.md) · [独立会话通信](multi-agent/codex-chatgpt-sessions.md) · [调度与恢复](multi-agent/task-pipeline.md)
+Codex CLI 和 DeepSeek Harness（DSH）均为各角色建立独立会话。调度者记录 ID，后续按 ID 恢复并交付下一阶段输入。ChatGPT 端需要能定向投递并取回结果的会话工具或获授权桥接端。同卡型也可以同时压测：例如四台 H20 中，A 使用两台，B 可在另两台上启动。scheduler 按具体主机、卡、拓扑和测量隔离要求预留资源，同一个 execute 会话分别启动、跟踪和验收后台作业。压测 A 时，design 优先处理已就绪的 B；只有设计队列清空才投机起草依赖 A 的后继。[角色权限](multi-agent/README.md) · [独立会话通信](multi-agent/codex-chatgpt-sessions.md) · [调度与恢复](multi-agent/task-pipeline.md)
 
 ## 结果与交付
 
@@ -138,7 +137,7 @@ ServeRSI/
 
 ## 参考资料
 
-- 对受支持的硬件和执行路径运行 CPU 仿真，保留原始预测、候选排序和实测校正。[Uni³Sim](https://github.com/thu-nics/uni3sim)
+- predict 会话借鉴请求级性能建模思路，分析预填充、解码与通信。Uni³Sim 仅作为方法参考。[Uni³Sim](https://github.com/thu-nics/uni3sim) · [AI 预测协议](references/prediction.md)
 - CUDA 算子的任务定义、正确性对照、微测与晋级方法。[Kernel Design Agents](https://github.com/NVlabs/kda)
 - 推理优化和知识改进的双循环，以及可复核的成功与失败记录。[InferRSI](https://github.com/InferMatrixLab/InferRSI)
 - 设计队列空闲时起草依赖前序结果的候选，待验证后再决定采用。[SpecRSI](https://arxiv.org/abs/2610.16491v2)

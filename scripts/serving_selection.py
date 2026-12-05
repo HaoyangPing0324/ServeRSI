@@ -19,15 +19,21 @@ def features(scope, mechanism):
             ("local", scope, mechanism))
 
 
+def comparable_metric(left, right):
+    if left[-2:] != right[-2:]:
+        return False
+    return left[-2] != "objective_index" or left[3]["objective_definition"] == right[3]["objective_definition"]
+
+
 def transfer_weights(db, scope):
-    """Regularized least squares on pre-observation forecasts versus raw simulation."""
+    """Regularized least squares on pre-observation forecasts versus the raw forecast."""
     target = json.loads(scope)
     stats = {}
     for past_scope, mechanism, residual, key, blob in db.execute("""
             SELECT o.scope,o.mechanism,o.residual,o.candidate,s.forecast
             FROM observations o JOIN studies s USING(study) ORDER BY study,candidate"""):
         past = json.loads(past_scope)
-        if past[:2] != target[:2] or past[-2:] != target[-2:]:
+        if past[:2] != target[:2] or not comparable_metric(past, target):
             continue
         row = json.loads(blob)["candidates"][key]
         # Use the original correction even when the executed model shrank it.
@@ -73,13 +79,13 @@ def posterior(db, scope, candidates, seed):
     Sequential Gaussian conditioning also propagates a joint posterior draw by
     conditioning a prior draw with simulated observation noise (Matheron's rule).
     """
-    _, _, _, _, metric, revision = json.loads(scope)
+    target = json.loads(scope)
     history = []
     for study, candidate, past_scope, mechanism, residual, repeats, mad in db.execute("""
             SELECT study,candidate,scope,mechanism,residual,repeats,log_mad
             FROM observations LEFT JOIN observation_noise USING(study,candidate)
             ORDER BY study,candidate"""):
-        if json.loads(past_scope)[-2:] == [metric, revision]:
+        if comparable_metric(json.loads(past_scope), target):
             # Repeats share one deployment: do not treat them as independent labels.
             sd = max(NOISE_SD, 1.4826 * mad) if repeats and repeats >= 3 else NOISE_SD
             history.append((features(past_scope, mechanism), residual, study, candidate, sd))
@@ -192,7 +198,7 @@ def select(db, scope, rows, plan, study, direction):
         row["card_hours"] = positive(costs[key]) if costs else 1.0
         row["random"] = rng.random()
     tail = spec.get("max_measured_latency_ms", {})
-    if not isinstance(tail, dict) or tail.keys() - {"p95_ttft_ms", "p95_tpot_ms", "mean_ttft_ms", "mean_tpot_ms"}:
+    if not isinstance(tail, dict) or tail.keys() - {"p99_ttft_ms", "p99_tpot_ms", "p95_ttft_ms", "p95_tpot_ms", "mean_ttft_ms", "mean_tpot_ms"}:
         raise ValueError("unknown observed latency metric")
     for value in tail.values():
         positive(value)
@@ -206,7 +212,7 @@ def select(db, scope, rows, plan, study, direction):
                  all(r["guard_predictions"][m] <= v*(1+margin) for m,v in limits.items())}
     explore = plan["iteration"] in rounds and bool(uncertain)
     if not explore and not any(row["eligible"] for row in rows.values()):
-        raise ValueError("no candidate meets the frozen simulated latency limits")
+        raise ValueError("no candidate meets the frozen predicted latency limits")
 
     def order(key, method):
         row = rows[key]

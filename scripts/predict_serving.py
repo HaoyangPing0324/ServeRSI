@@ -1,22 +1,21 @@
-"""Freeze Uni3Sim v9 CPU predictions, then attach held-out benchmark observations."""
+"""Freeze performance estimates from the predict agent and score them against later measurements."""
 import argparse
 import hashlib
 import json
 import math
-import os
+from datetime import datetime, timezone
 import re
 from pathlib import Path
 from itertools import combinations
 import sqlite3
 from statistics import median
-import subprocess
-import sys
 
 from compare_tuning_benchmarks import validate
 from serving_selection import select
 
-METRICS = {"output_token_throughput_per_s": "higher", "mean_ttft_ms": "lower",
-           "mean_tpot_ms": "lower"}
+METRICS = {"output_token_throughput_per_s": "higher", "objective_index": "higher",
+           **{f"{stat}_{latency}_ms": "lower" for stat in ("mean", "p50", "p95", "p99")
+              for latency in ("ttft", "tpot")}}
 
 
 def read(path):
@@ -54,16 +53,6 @@ def connect(path):
     return db
 
 
-def predicted_value(metrics, metric):
-    if metric == "output_token_throughput_per_s":
-        return positive(metrics[metric])
-    field = {"mean_ttft_ms": "ttft_s", "mean_tpot_ms": "tpot_s"}[metric]
-    values = [row[field] for row in metrics["requests"].values()]
-    if not values or None in values:
-        raise ValueError(f"incomplete request-level {field}")
-    return positive(1000 * sum(values) / len(values))
-
-
 def check_pool(db, plan, scope):
     task = plan["task"]
     iteration = plan["iteration"]
@@ -93,6 +82,8 @@ def check_pool(db, plan, scope):
                 raise ValueError(f"frozen task setting changed: {key}")
         if prior["scope"] != scope:
             raise ValueError("task or ranking conditions changed; start a separate task")
+        if set(prior.get("required_metrics", [])) != set(plan.get("required_metrics", [])):
+            raise ValueError("required forecast metrics changed within the task")
         carry = set(prior["carry"])
         prior_rows = prior["candidates"]
         history = [json.loads(blob)["versions"] for _, _, blob in previous]
@@ -127,48 +118,60 @@ def prediction_scope(plan, revision):
                        plan["conditions"], plan["metric"], revision], sort_keys=True)
 
 
-def freeze(db, study, plan, summary, identity):
-    if summary["mode"] != "cpu_run" or summary["version"] != 9:
-        raise ValueError("expected Uni3Sim v9 CPU execution")
+def freeze(db, study, plan, estimates, identity):
     metric = plan["metric"]
     direction = METRICS[metric]
     if "selection" in plan and (not isinstance(plan["selection"], dict) or
                                 not isinstance(plan["selection"].get("max_mean_latency_ms", {}), dict)):
         raise ValueError("selection must be an object")
     conditions = plan["conditions"]
+    if not all(isinstance(plan.get(k), str) and plan[k].strip() for k in ("framework", "hardware_id", "topology")):
+        raise ValueError("supply hardware, framework and topology for the forecasts")
     if not all(conditions.get(k) for k in ("model", "resource_budget", "measurement", "workload")):
         raise ValueError("incomplete benchmark conditions")
     scope = prediction_scope(plan, identity["revision"])
+    items = estimates["candidates"]
+    if not isinstance(items, dict) or not items or set(items) != set(plan["mechanisms"]):
+        raise ValueError("forecast candidates must match the plan")
+    required = plan.get("required_metrics", [])
+    if not isinstance(required, list) or any(m not in METRICS for m in required):
+        raise ValueError("unknown required forecast metric")
+    guards = plan.get("selection", {}).get("max_mean_latency_ms", {})
+    required_metrics = {metric, *required, *guards}
     rows = {}
-    for cell in summary["cells"]:
-        key = cell["cell_id"]
+    for key, item in items.items():
         mechanism = plan["mechanisms"][key]
-        if not isinstance(mechanism, str) or not mechanism.strip() or key in rows:
-            raise ValueError("invalid mechanism or duplicate cell")
-        row = rows[key] = {"mechanism": mechanism, "status": cell["status"]}
-        if cell["status"] != "success":
-            continue
-        result = read(cell["output"])
-        provenance = result["execution_provenance"]
-        status = provenance["performance_timing_status"]
-        if set(provenance["loaded_hardware_ids"]) != {plan["hardware_id"]}:
-            row["status"] = "hardware_mismatch"
-            continue
-        if status != "projected_by_midlayer" or result["main_chain_status"]["status"] != "executed":
-            row["status"] = status
-            continue
-        try:
-            raw = predicted_value(result["metrics"], metric)
-        except (ValueError, KeyError, TypeError):
-            row["status"] = "metric_unavailable"
-            continue
-        row["scored_forecasts"] = {}
-        for name in METRICS:
+        if not isinstance(mechanism, str) or not mechanism.strip():
+            raise ValueError(f"missing mechanism for {key}")
+        if "versions" in plan and item.get("version") != plan["versions"][key]:
+            raise ValueError(f"agent forecast version differs from the plan for {key}")
+        if item["confidence"] not in ("low", "medium", "high"):
+            raise ValueError(f"invalid confidence for {key}")
+        if not isinstance(item["rationale"], str) or not item["rationale"].strip():
+            raise ValueError(f"missing evidence or assumptions in rationale for {key}")
+        metrics = item["metrics"]
+        if not isinstance(metrics, dict) or required_metrics - metrics.keys() or metrics.keys() - METRICS.keys():
+            raise ValueError(f"missing or unknown forecast metrics for {key}")
+        if "objective_index" in metrics and not conditions.get("objective_definition"):
+            raise ValueError("objective_index requires a frozen objective_definition in benchmark conditions")
+        for value in metrics.values():
+            positive(value)
+        raw = metrics[metric]
+        row = rows[key] = dict(mechanism=mechanism, confidence=item["confidence"],
+                               rationale=item["rationale"], scored_forecasts={})
+        if "ranges" in item:
+            ranges = item["ranges"]
+            if not isinstance(ranges, dict) or ranges.keys() - metrics.keys():
+                raise ValueError(f"forecast ranges must refer to estimated metrics for {key}")
+            for name, bounds in ranges.items():
+                if not isinstance(bounds, list) or len(bounds) != 2:
+                    raise ValueError(f"expected two scenario bounds for {key}/{name}")
+                low, high = map(positive, bounds)
+                if not low <= metrics[name] <= high:
+                    raise ValueError(f"forecast range must contain the raw estimate for {key}/{name}")
+            row["ranges"] = ranges
+        for name, aux_raw in metrics.items():
             if name == metric:
-                continue
-            try:
-                aux_raw = predicted_value(result["metrics"], name)
-            except (ValueError, KeyError, TypeError):
                 continue
             metric_scope = prediction_scope(dict(plan, metric=name), identity["revision"])
             past = [math.log(actual / original) for actual, original in db.execute(
@@ -177,19 +180,16 @@ def freeze(db, study, plan, summary, identity):
             row["scored_forecasts"][name] = dict(raw=aux_raw, corrected=aux_raw * math.exp(median(past) if past else 0),
                                                  scope=metric_scope, method="scope_median")
         if "selection" in plan:
-            row["guard_predictions"] = {m: predicted_value(result["metrics"], m)
-                for m in plan["selection"].get("max_mean_latency_ms", {})}
+            row["guard_predictions"] = {m: metrics[m] for m in guards}
         history = [r for r, in db.execute(
             "SELECT residual FROM observations WHERE scope=? AND mechanism=?", (scope, mechanism))]
         logs = sorted(history)
         shift = median(logs) if logs else 0
         row.update(status="projected", raw=raw, estimate=raw * math.exp(shift),
-                   history=len(logs), result_sha256=digest(cell["output"]))
+                   history=len(logs))
         # Empirical envelope of prior comparable observations, not a confidence interval.
         if len(logs) >= 3:
             row.update(low=raw * math.exp(logs[0]), high=raw * math.exp(logs[-1]))
-    if set(rows) != set(plan["mechanisms"]):
-        raise ValueError("manifest cells do not match candidate plan")
     calibrated = [r for r in rows.values() if "low" in r]
     for row in rows.values():
         row["shortlist"] = True
@@ -206,7 +206,9 @@ def freeze(db, study, plan, summary, identity):
             raise ValueError("selection requires a tuning round")
         ranking, selection = select(db, scope, rows, plan, study, direction)
     report = {"ranking": ranking, "study": study, "scope": scope, "conditions": conditions, "metric": metric,
-              "candidates": rows}
+              "candidates": rows, "source": "predict_agent", "predictor": estimates["predictor"],
+              "frozen_at": datetime.now(timezone.utc).isoformat(), "inputs": identity,
+              "required_metrics": required}
     if "task" in plan or "iteration" in plan:
         if "experience_sources" in plan:
             sources = plan["experience_sources"]
@@ -234,70 +236,40 @@ def freeze(db, study, plan, summary, identity):
     return report
 
 
-def check_manifest(manifest, plan):
-    if not isinstance(manifest, dict) or manifest.get("version") != 9:
-        raise ValueError("expected an executable Uni3Sim v9 manifest, not a suite index")
-    seen = {}
-    ids = []
-    for cell in manifest["cells"]:
-        key = cell["id"]
-        options = cell["simulation"]
-        if not isinstance(options, dict) or not options:
-            raise ValueError(f"missing simulation options for {key}")
-        ids.append(key)
-        if "iteration" in plan:
-            if options.get("backend") == "conformance":
-                raise ValueError("synthetic conformance backend cannot rank hardware candidates")
-            modeled = {k: v for k, v in options.items() if k != "interactive-report"}
-            signature = json.dumps(modeled, sort_keys=True)
-            if signature in seen:
-                raise ValueError(f"identical simulator inputs for {seen[signature]} and {key}")
-            seen[signature] = key
-    if len(ids) != len(set(ids)) or set(ids) != set(plan["mechanisms"]):
-        raise ValueError("manifest cells must match candidate IDs exactly")
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
 
 
 def predict(db, args):
-    root = args.repo.resolve()
-    head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-    plan = read(args.plan)
+    plan_bytes = args.plan.read_bytes()
+    forecast_bytes = args.forecast.read_bytes()
+    plan = json.loads(plan_bytes, object_pairs_hook=unique_keys)
+    estimates = json.loads(forecast_bytes, object_pairs_hook=unique_keys)
     if args.tuning_round and not {"task", "iteration", "versions"} <= plan.keys():
         raise ValueError("tuning rounds require task, iteration and versions in the plan")
-    manifest = args.manifest.resolve()
-    identity = {"revision": head, "manifest": digest(manifest), "plan": digest(args.plan)}
+    plan_hash = hashlib.sha256(plan_bytes).hexdigest()
+    if estimates["plan_sha256"] != plan_hash:
+        raise ValueError("agent forecast is for a different frozen plan")
+    predictor = estimates["predictor"]
+    for field in ("model", "protocol", "session_id"):
+        if not isinstance(predictor[field], str) or not predictor[field].strip():
+            raise ValueError(f"missing predictor {field}")
+    # Calibration follows a model and protocol across sessions, independently of older sources.
+    revision = ["predict_agent", predictor["model"], predictor["protocol"]]
+    identity = {"revision": revision, "plan": plan_hash,
+                "forecast": hashlib.sha256(forecast_bytes).hexdigest()}
     db.execute("BEGIN IMMEDIATE")
     prior = db.execute("SELECT identity,forecast FROM studies WHERE study=?", (args.study,)).fetchone()
     if prior:
         if json.loads(prior[0]) != identity:
             raise ValueError("frozen study differs; use a new version ID")
         return json.loads(prior[1])
-    if "task" in plan or "iteration" in plan:
-        check_pool(db, plan, prediction_scope(plan, head))
-    check_manifest(read(manifest), plan)
-    # Release the history lock while the simulator runs. Each attempt owns its run directory.
-    db.commit()
-    run_dir = args.run_dir.resolve()
-    if (root / "experiment_logs").resolve() not in run_dir.parents:
-        raise ValueError("use a new run directory under the simulator checkout experiment_logs/")
-    run_dir.mkdir(parents=True, exist_ok=False)
-    env = os.environ.copy()
-    env["PATH"] = str(Path(args.python).absolute().parent) + os.pathsep + env.get("PATH", "")
-    proc = subprocess.run([args.python, str(root / "scripts/experiments/run_serving_experiments.py"),
-                           "--manifest", str(manifest), "--run-dir", str(run_dir), "--cpu-run"],
-                          cwd=root, env=env, stdout=sys.stderr)
-    summary_path = run_dir / "run_summary.json"
-    if not summary_path.is_file():
-        raise ValueError(f"no simulation summary (exit {proc.returncode}); see {run_dir}")
-    summary = read(summary_path)
-    if summary["manifest_sha256"] != identity["manifest"] or digest(manifest) != identity["manifest"]:
-        raise ValueError("manifest changed during simulation")
-    db.execute("BEGIN IMMEDIATE")
-    prior = db.execute("SELECT identity,forecast FROM studies WHERE study=?", (args.study,)).fetchone()
-    if prior:
-        if json.loads(prior[0]) != identity:
-            raise ValueError("concurrent prediction froze a different study version")
-        return json.loads(prior[1])
-    return freeze(db, args.study, plan, summary, identity)
+    return freeze(db, args.study, plan, estimates, identity)
 
 
 def observe(db, args):
@@ -313,7 +285,7 @@ def observe(db, args):
     if conditions != report["conditions"] or observed.get("variant") != args.candidate:
         raise ValueError("candidate or benchmark conditions differ from frozen prediction")
     if "benchmark" in report and args.candidate != report["benchmark"]:
-        raise ValueError("only the frozen simulation winner receives an end-to-end benchmark")
+        raise ValueError("only the frozen forecast winner receives an end-to-end benchmark")
     row = report["candidates"][args.candidate]
     if row["status"] != "projected":
         raise ValueError("unsupported forecasts cannot calibrate estimates")
@@ -343,11 +315,17 @@ def observe(db, args):
     for metric, forecast in forecasts.items():
         values = [run["metrics"].get(metric) for run in runs]
         if any(value is None or value <= 0 for value in values):
+            if metric in report.get("required_metrics", []):
+                raise ValueError(f"missing positive measured value for required metric {metric}")
             continue
         measured = median(values)
         raw, corrected = forecast["raw"], forecast["corrected"]
         scores[metric] = dict(raw=raw, corrected=corrected, actual=measured, method=forecast["method"],
                               raw_absolute_error=abs(raw-measured), corrected_absolute_error=abs(corrected-measured))
+        if metric in row.get("ranges", {}):
+            low, high = row["ranges"][metric]
+            scores[metric]["scenario_range"] = [low, high]
+            scores[metric]["within_scenario_range"] = low <= measured <= high
         db.execute("INSERT OR IGNORE INTO forecast_scores VALUES(?,?,?,?,?,?,?,?,?)",
                    (args.study, args.candidate, metric, forecast["scope"], row["mechanism"],
                     forecast["method"], raw, corrected, measured))
@@ -372,7 +350,7 @@ def finish(db, args):
         raise ValueError("use audit-pool for a held-out study")
     winner = report["benchmark"]
     if args.candidate != winner:
-        raise ValueError("decision must refer to the simulated winner")
+        raise ValueError("decision must refer to the selected candidate")
     evidence = digest(args.evidence)
     measured = db.execute("SELECT evidence FROM observations WHERE study=? AND candidate=?",
                           (args.study, winner)).fetchone()
@@ -442,13 +420,15 @@ def scorecard(db, args):
     if not item:
         raise ValueError("no frozen forecast")
     report = json.loads(item[0])
-    hardware = json.loads(report["scope"])[0]
+    hardware, _, _, study_conditions, _, study_revision = json.loads(report["scope"])
     model = report["conditions"]["model"]
     groups = {}
     for scope, metric, method, raw, corrected, actual in db.execute(
             "SELECT scope,metric,method,raw,corrected,actual FROM forecast_scores ORDER BY study,candidate,metric"):
-        card, _, _, conditions, _, _ = json.loads(scope)
-        if card == hardware and conditions["model"] == model:
+        card, _, _, conditions, _, revision = json.loads(scope)
+        if metric == "objective_index" and conditions.get("objective_definition") != study_conditions.get("objective_definition"):
+            continue
+        if card == hardware and conditions["model"] == model and revision == study_revision:
             groups.setdefault((metric, method), []).append((abs(raw-actual), abs(corrected-actual)))
     return dict(hardware=hardware, model=model, metrics=[
         dict(metric=metric, method=method, count=len(pairs),
@@ -491,7 +471,7 @@ def audit_pool(db, args):
         if conditions != report["conditions"] or bench.get("variant") != key:
             raise ValueError(f"audit benchmark differs from frozen conditions or candidate for {key}")
         values = {m: median(positive(run["metrics"][m]) for run in runs)
-                  for m in {report["metric"], *limits}}
+                  for m in {report["metric"], *report.get("required_metrics", []), *limits}}
         measurements[key]["metrics"] = values
         if all(values[m] <= v for m, v in limits.items()):
             feasible[key] = values[report["metric"]]
@@ -574,10 +554,9 @@ def main():
     parser.add_argument("--study", required=True)
     subs = parser.add_subparsers(dest="command", required=True)
     p = subs.add_parser("predict")
-    for flag in ("repo", "manifest", "run-dir", "plan"):
+    for flag in ("plan", "forecast"):
         p.add_argument("--" + flag, type=Path, required=True)
     p.add_argument("--tuning-round", action="store_true", help="require a six-candidate tuning plan")
-    p.add_argument("--python", default=sys.executable)
     o = subs.add_parser("observe")
     o.add_argument("--candidate", required=True)
     o.add_argument("--benchmark", type=Path, required=True)
@@ -599,7 +578,7 @@ def main():
             result = {"predict": predict, "observe": observe, "finish": finish, "audit": audit,
                       "scorecard": scorecard, "transfer-trust": transfer_trust, "audit-pool": audit_pool, "experience": experiences}[args.command](db, args)
         print(json.dumps(result, indent=2, ensure_ascii=False))
-    except (ValueError, KeyError, TypeError, OverflowError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
+    except (ValueError, KeyError, TypeError, OverflowError, OSError, sqlite3.Error) as exc:
         parser.exit(1, f"prediction: {exc}\n")
 
 

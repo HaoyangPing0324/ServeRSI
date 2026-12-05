@@ -10,30 +10,9 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from optimization_claim import assign_direction
-from predict_serving import check_manifest
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-RUNNER = """import argparse,json
-from pathlib import Path
-from hashlib import sha256
-p = argparse.ArgumentParser()
-p.add_argument('--cpu-run', action='store_true')
-p.add_argument('--run-dir', type=Path)
-p.add_argument('--manifest', type=Path)
-a = p.parse_args()
-assert a.cpu_run
-cells = []
-for cell in json.loads(a.manifest.read_text())["cells"]:
-    key, score = cell["id"], cell["simulation"]["max-batched-tokens"]
-    path = a.run_dir / (key + '.json')
-    path.write_text(json.dumps({'execution_provenance': {'loaded_hardware_ids': ['card'],
-        'performance_timing_status': 'projected_by_midlayer'},'main_chain_status':{'status':'executed'},
-        'metrics':{'output_token_throughput_per_s':score,'requests':{'r':{'ttft_s':score / 1000,'tpot_s':score / 2000}}}}))
-    cells.append({'cell_id':key,'status':'success' if score else 'unsupported','output':str(path)})
-(a.run_dir / 'run_summary.json').write_text(json.dumps({'version':9,'mode':'cpu_run','cells':cells,
-    'manifest_sha256':sha256(a.manifest.read_bytes()).hexdigest()}))
-"""
 
 
 class RoundTests(unittest.TestCase):
@@ -41,17 +20,9 @@ class RoundTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.repo = self.root / "sim"
-        runner = self.repo / "scripts/experiments/run_serving_experiments.py"
-        runner.parent.mkdir(parents=True)
-        runner.write_text(RUNNER)
-        subprocess.run(["git", "init", "-q", self.repo], check=True)
-        subprocess.run(["git", "-C", self.repo, "add", "."], check=True)
-        subprocess.run(["git", "-C", self.repo, "-c", "user.name=test", "-c", "user.email=test@example.org",
-                        "commit", "-qm", "fixture"], check=True)
         self.conditions = dict(model="model", resource_budget="card", workload="fixed", measurement="C8")
         self.metric = "output_token_throughput_per_s"
-        self.attempt = 0
+        self.predictor = dict(model="test-model", protocol="v1", session_id="test-session")
 
     def cli(self, study, *args, error=None):
         proc = subprocess.run([sys.executable, SCRIPTS / "predict_serving.py", "--db", self.root / "results",
@@ -64,7 +35,6 @@ class RoundTests(unittest.TestCase):
             return json.loads(proc.stdout)
 
     def predict(self, iteration, candidates, *, error=None, task="task", altered=None, **extra):
-        self.attempt += 1
         plan = self.root / "plan"
         manifest = self.root / "manifest"
         versions = {k: hashlib.sha256(k.encode()).hexdigest() for k in candidates}
@@ -73,12 +43,20 @@ class RoundTests(unittest.TestCase):
         plan.write_text(json.dumps(dict(task=task, iteration=iteration, hardware_id="card", framework="v1",
             topology="single", metric=self.metric, conditions=self.conditions, versions=versions,
             mechanisms={k: k for k in candidates}, **extra)))
-        manifest.write_text(json.dumps({"version": 9, "cells": [
-            {"id": k, "simulation": {"max-batched-tokens": score, "max-requests": i + 1}}
-            for i, (k, score) in enumerate(candidates.items())]}))
-        return self.cli(f"{task}-{iteration}", "predict", "--tuning-round", "--repo", self.repo,
-                        "--manifest", manifest, "--plan", plan, "--run-dir",
-                        self.repo / "experiment_logs" / str(self.attempt), error=error)
+        forecasts = {k: dict(version=versions[k], confidence="medium", rationale="Fixed test workload",
+                             metrics={"output_token_throughput_per_s": score, "mean_ttft_ms": score,
+                                      "mean_tpot_ms": score / 2, "p99_ttft_ms": score * 2})
+                     for k, score in candidates.items()}
+        for item in forecasts.values():
+            tail = item["metrics"]["p99_ttft_ms"]
+            item["ranges"] = {"p99_ttft_ms": [tail * .9, tail * 1.1]}
+        if self.metric == "objective_index":
+            for k, item in forecasts.items():
+                item["metrics"][self.metric] = candidates[k] / 10
+        manifest.write_text(json.dumps(dict(plan_sha256=hashlib.sha256(plan.read_bytes()).hexdigest(),
+                                            predictor=self.predictor, candidates=forecasts)))
+        return self.cli(f"{task}-{iteration}", "predict", "--tuning-round", "--forecast", manifest,
+                        "--plan", plan, error=error)
 
     def test_rounds_replay_and_advance_only_after_validation(self):
         first = dict(a=90, b=80, c=80, d=40, e=30, f=20)
@@ -239,22 +217,47 @@ class RoundTests(unittest.TestCase):
         self.cli("task-1","finish","--candidate","a","--verdict","accepted","--evidence",bench,
                  error="measured latency limits")
 
-    def test_upstream_manifest_boundary(self):
-        plan = {"iteration": 1, "mechanisms": {"a": "fusion", "b": "queue"}}
-        with self.assertRaisesRegex(ValueError, "suite index"):
-            check_manifest({"schema_version": 4, "cells": []}, plan)
-        cells = [{"id": k, "simulation": {"backend": "vllm"}} for k in plan["mechanisms"]]
-        cells[1]["simulation"]["interactive-report"] = None
-        with self.assertRaisesRegex(ValueError, "identical simulator"):
-            check_manifest({"version": 9, "cells": cells}, plan)
-        cells[1]["simulation"]["backend"] = "conformance"
-        with self.assertRaisesRegex(ValueError, "synthetic"):
-            check_manifest({"version": 9, "cells": cells}, plan)
+    def test_forecast_identity_and_immutable_replay(self):
+        self.metric = "p99_ttft_ms"
+        scores = dict(a=6,b=5,c=4,d=3,e=2,f=1)
+        report = self.predict(1, scores, required_metrics=["mean_tpot_ms"])
+        self.assertEqual(report["benchmark"], "f")
+        self.assertEqual(report["source"], "predict_agent")
+        self.assertEqual(report["predictor"], self.predictor)
+        path = self.root / "manifest"
+        data = json.loads(path.read_text())
+        args = ("predict", "--plan", self.root / "plan", "--forecast", path)
+        data["candidates"]["a"]["version"] = "1" * 64
+        path.write_text(json.dumps(data))
+        self.cli("task-1", *args, error="frozen study differs")
+        self.cli("invalid-version", *args, error="version differs")
+        data["plan_sha256"] = "2" * 64
+        path.write_text(json.dumps(data))
+        self.cli("invalid-plan", *args, error="different frozen plan")
+
+    def test_objective_index_uses_declared_score_and_separate_history(self):
+        self.metric = "objective_index"
+        scores = dict(a=6,b=5,c=4,d=3,e=2,f=1)
+        settings = dict(policy="posterior_mean", seed=3)
+        self.predict(1, scores, error="objective_definition")
+        self.conditions["objective_definition"] = "frozen-index-v1"
+        first = self.predict(1, scores, selection=settings)
+        self.assertEqual(first["benchmark"], "a")
+        bench = self.root / "observed.json"
+        bench.write_text(json.dumps(dict(variant="a", conditions=self.conditions, profiler_enabled=False,
+            runs=[dict(total=4, successful=4, metrics={self.metric:.5,"p99_ttft_ms":14})])))
+        paired = self.cli("task-1", "observe", "--candidate", "a", "--benchmark", bench)["forecast_scores"]
+        self.assertEqual(paired["p99_ttft_ms"]["raw_absolute_error"], 2)
+        self.assertFalse(paired["p99_ttft_ms"]["within_scenario_range"])
+        self.conditions["objective_definition"] = "different-index"
+        second = self.predict(1,scores,task="new-objective",selection=settings)
+        self.assertEqual(second["selection"]["training_observations"], [])
+        self.assertEqual(second["candidates"]["a"]["estimate"], .6)
 
     def test_latency_and_incomplete_forecasts(self):
         self.metric = "mean_ttft_ms"
         first = dict(a=6,b=5,c=4,d=3,e=2,f=1)
-        self.predict(1, dict(first, f=0), error="missing forecasts")
+        self.predict(1, dict(first, f=0), error="positive finite")
         self.predict(1, dict(a=6,b=5,c=4,d=3,e=2), error="six distinct candidates")
         self.assertEqual(self.predict(1, first)["top3"], ["f","e","d"])
 

@@ -9,7 +9,7 @@ coordinator
 ├── analyze（全项目一个：跨卡分析、候选去重、验证结果回流）
 └── <hardware>-scheduler（每种精确卡型一个）
     ├── <hardware>-design（设计、脚本、报告）
-    ├── <hardware>-predict（Uni³Sim 预测与反馈）
+    ├── <hardware>-predict（AI 性能预测与反馈）
     └── <hardware>-execute（执行、测量、验收）
 ```
 
@@ -27,7 +27,7 @@ coordinator
 | scheduler | [二级](hardware-scheduler.md) | 已确认环境/设计摘要、队列、资源和验收元数据 | 登录排错、编辑脚本、读大段日志/trace或替analyze分析 |
 | design | [设计](design.md) | 远端本实验脚本/配置/技术文档、模板/官方资料、交付文件 | 启动服务/GPU试跑、擅改活动测量版本、读无关工程 |
 | execute | [执行](execute.md) | 实际命令、相关脚本、作业日志、资源现场及验收所需产物 | 代写长期设计文档、代替analyze做性能研究、修改共享Skill |
-| predict | [预测](predict.md) | CPU 模拟、候选冻结与实测反馈 | GPU 压测、改动验收条件 |
+| predict | [预测](predict.md) | 候选性能估计、候选冻结与实测反馈 | GPU 压测、改动验收条件 |
 | analyze | [分析](analyze.md) | 已验收真实结果、必要版本/负载元数据、分析工具 | 首份结果前工作、执行排错/写服务脚本、私自GPU补测 |
 
 这些是职责边界，不是声称工具强制隔离。用户明确要求的只读审阅/Skill维护可按任务例外；不得用“只读”长期越过分工。
